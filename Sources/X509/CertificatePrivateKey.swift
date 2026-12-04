@@ -19,7 +19,7 @@ import FoundationEssentials
 import Foundation
 #endif
 @preconcurrency import Crypto
-import _CryptoExtras
+import CryptoExtras
 
 @available(macOS 10.15, iOS 13, watchOS 6, tvOS 13, macCatalyst 13, visionOS 1.0, *)
 extension Certificate {
@@ -256,7 +256,7 @@ extension Certificate.PrivateKey {
         case p256(Crypto.P256.Signing.PrivateKey)
         case p384(Crypto.P384.Signing.PrivateKey)
         case p521(Crypto.P521.Signing.PrivateKey)
-        case rsa(_CryptoExtras._RSA.Signing.PrivateKey)
+        case rsa(CryptoExtras._RSA.Signing.PrivateKey)
         #if canImport(Security)
         case secureEnclaveP256(SecureEnclave.P256.Signing.PrivateKey)
         case secKey(SecKeyWrapper)
@@ -344,7 +344,7 @@ extension Certificate.PrivateKey {
     public init(pemDocument: PEMDocument) throws {
         switch pemDocument.discriminator {
         case Self.pemDiscriminatorForRSA:
-            self = try .init(_CryptoExtras._RSA.Signing.PrivateKey.init(derRepresentation: pemDocument.derBytes))
+            self = try .init(CryptoExtras._RSA.Signing.PrivateKey.init(derRepresentation: pemDocument.derBytes))
 
         case Self.pemDiscriminatorForSEC1:
             let sec1 = try SEC1PrivateKey(derEncoded: pemDocument.derBytes)
@@ -413,7 +413,7 @@ extension Certificate.PrivateKey {
             self = try .init(ecdsaAlgorithm: pkcs8.algorithm, rawEncodedPrivateKey: sec1.privateKey.bytes)
 
         case .rsaKey:
-            self = try .init(_CryptoExtras._RSA.Signing.PrivateKey(derRepresentation: pkcs8.privateKey.bytes))
+            self = try .init(CryptoExtras._RSA.Signing.PrivateKey(derRepresentation: pkcs8.privateKey.bytes))
         case .ed25519:
             self = try .init(Curve25519.Signing.PrivateKey(pkcs8Key: pkcs8))
         default:

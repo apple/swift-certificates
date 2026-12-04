@@ -14,7 +14,7 @@
 
 import XCTest
 import Crypto
-import _CryptoExtras
+import CryptoExtras
 import SwiftASN1
 @testable import X509
 

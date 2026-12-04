@@ -14,7 +14,7 @@
 
 import SwiftASN1
 import Crypto
-import _CryptoExtras
+import CryptoExtras
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #else
@@ -104,7 +104,7 @@ extension Certificate.Signature {
     @usableFromInline
     enum BackingSignature: Hashable, Sendable {
         case ecdsa(ECDSASignature)
-        case rsa(_CryptoExtras._RSA.Signing.RSASignature)
+        case rsa(CryptoExtras._RSA.Signing.RSASignature)
         case ed25519(Data)
 
         @inlinable

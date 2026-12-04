@@ -14,7 +14,7 @@
 
 import XCTest
 @preconcurrency import Crypto
-import _CryptoExtras
+import CryptoExtras
 import SwiftASN1
 @testable import X509
 #if canImport(Darwin)

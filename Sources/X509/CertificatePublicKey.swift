@@ -14,7 +14,7 @@
 
 import SwiftASN1
 @preconcurrency import Crypto
-import _CryptoExtras
+import CryptoExtras
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #else
@@ -220,7 +220,7 @@ extension Certificate.PublicKey {
         case p256(Crypto.P256.Signing.PublicKey)
         case p384(Crypto.P384.Signing.PublicKey)
         case p521(Crypto.P521.Signing.PublicKey)
-        case rsa(_CryptoExtras._RSA.Signing.PublicKey)
+        case rsa(CryptoExtras._RSA.Signing.PublicKey)
         case ed25519(Curve25519.Signing.PublicKey)
 
         @inlinable
