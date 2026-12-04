@@ -105,6 +105,10 @@ final class SignatureTests: XCTestCase {
         0x0807: Certificate.SignatureAlgorithm.ed25519,
         // ed448 is currenlty not supported
 
+        // ML-DSA algorithms from draft-ietf-tls-mldsa
+        0x0905: Certificate.SignatureAlgorithm.mldsa65,
+        0x0906: Certificate.SignatureAlgorithm.mldsa87,
+
         // RSASSA-PSS algorithms with public key OID RSASSA-PSS
         // Currently not supported
 

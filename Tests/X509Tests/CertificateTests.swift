@@ -444,6 +444,32 @@ final class CertificateTests: XCTestCase {
         XCTAssertNil(
             _RSA.Signing.PublicKey(Certificate.PublicKey(p521.publicKey))
         )
+
+        if #available(macOS 26, iOS 26, watchOS 26, tvOS 26, macCatalyst 26, visionOS 26, *) {
+            let mldsa65 = try MLDSA65.PrivateKey()
+            let mldsa87 = try MLDSA87.PrivateKey()
+
+            XCTAssertEqual(
+                mldsa65.publicKey.rawRepresentation,
+                MLDSA65.PublicKey(Certificate.PublicKey(mldsa65.publicKey))?.rawRepresentation
+            )
+            XCTAssertEqual(
+                mldsa87.publicKey.rawRepresentation,
+                MLDSA87.PublicKey(Certificate.PublicKey(mldsa87.publicKey))?.rawRepresentation
+            )
+            XCTAssertNil(
+                MLDSA65.PublicKey(Certificate.PublicKey(mldsa87.publicKey))
+            )
+            XCTAssertNil(
+                MLDSA65.PublicKey(Certificate.PublicKey(p256.publicKey))
+            )
+            XCTAssertNil(
+                MLDSA87.PublicKey(Certificate.PublicKey(mldsa65.publicKey))
+            )
+            XCTAssertNil(
+                P256.Signing.PublicKey(Certificate.PublicKey(mldsa65.publicKey))
+            )
+        }
     }
 
     func testPublicKeysExposeSubjectPublicKeyInfoBytes() throws {

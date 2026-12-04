@@ -52,6 +52,7 @@ let package = Package(
                 .copy("OCSP Test Resources/www.apple.com.intermediate.ocsp-response.der"),
                 .copy("PEMTestRSACertificate.pem"),
                 .copy("CSR Vectors/"),
+                .copy("ML-DSA Vectors/"),
                 .copy("ca-certificates.crt"),
             ]
         ),
