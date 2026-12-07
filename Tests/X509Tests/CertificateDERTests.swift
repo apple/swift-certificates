@@ -430,6 +430,73 @@ final class CertificateDERTests: XCTestCase {
         XCTAssertEqual(reserializedCert, serializedCert)
     }
 
+    func testCertificateWithAnUnsupportedPublicKeyAlgorithm() throws {
+        // id-ecPublicKey on brainpoolP256r1, a curve swift-crypto does not provide.
+        let spki = SubjectPublicKeyInfo(
+            algorithmIdentifier: AlgorithmIdentifier(
+                algorithm: .AlgorithmIdentifier.idEcPublicKey,
+                parameters: try ASN1Any(erasing: ASN1ObjectIdentifier("1.3.36.3.3.2.8.1.1.7"))
+            ),
+            key: ASN1BitString(bytes: [0x04] + Array(repeating: 0x01, count: 64))
+        )
+        let name = try DistinguishedName {
+            CommonName("Test")
+        }
+        let serialNumber = Certificate.SerialNumber()
+        let issuerKey = P256.Signing.PrivateKey()
+
+        var coder = DER.Serializer()
+        try coder.appendConstructedNode(identifier: .sequence) { coder in
+            try coder.serialize(
+                Certificate.Version.v3.rawValue,
+                explicitlyTaggedWithTagNumber: 0,
+                tagClass: .contextSpecific
+            )
+            try coder.serialize(serialNumber.bytes)
+            try coder.serialize(AlgorithmIdentifier.ecdsaWithSHA256)
+            try coder.serialize(name)
+            try coder.serialize(
+                try Validity(notBefore: .makeTime(from: Date()), notAfter: .makeTime(from: Date() + 100))
+            )
+            try coder.serialize(name)
+            try coder.serialize(spki)
+        }
+        let tbsCertificateBytes = coder.serializedBytes
+        let signature = try Certificate.PrivateKey(issuerKey).sign(
+            bytes: tbsCertificateBytes,
+            signatureAlgorithm: .ecdsaWithSHA256
+        )
+        coder = DER.Serializer()
+        try coder.appendConstructedNode(identifier: .sequence) { coder in
+            coder.serializeRawBytes(tbsCertificateBytes)
+            try coder.serialize(AlgorithmIdentifier.ecdsaWithSHA256)
+            try coder.serialize(ASN1BitString(signature))
+        }
+        let serializedCert = coder.serializedBytes
+
+        // The rest of the certificate is readable.
+        let cert = try Certificate(derEncoded: serializedCert)
+        XCTAssertEqual(cert.issuer, name)
+        XCTAssertEqual(cert.serialNumber, serialNumber)
+
+        // The key is kept as encoded, but cannot be used.
+        XCTAssertEqual(SubjectPublicKeyInfo(cert.publicKey), spki)
+        XCTAssertEqual(cert.publicKey, try Certificate(derEncoded: serializedCert).publicKey)
+        XCTAssertNil(P256.Signing.PublicKey(cert.publicKey))
+        XCTAssertFalse(cert.publicKey.isValidSignature(cert.signature, for: cert))
+
+        coder = DER.Serializer()
+        try coder.serialize(cert)
+        XCTAssertEqual(coder.serializedBytes, serializedCert)
+
+        // A key decoded on its own is still rejected.
+        coder = DER.Serializer()
+        try coder.serialize(spki)
+        XCTAssertThrowsError(try Certificate.PublicKey(derEncoded: coder.serializedBytes)) { error in
+            XCTAssertEqual((error as? CertificateError)?.code, .unsupportedPublicKeyAlgorithm)
+        }
+    }
+
     func testRSAKeyFormatOutputIsCorrect() throws {
         // A quick test here, we just encode and decode an RSA key.
         let publicKey = try Certificate.PublicKey(_RSA.Signing.PrivateKey(keySize: .bits2048).publicKey)

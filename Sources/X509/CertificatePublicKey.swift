@@ -28,12 +28,15 @@ extension Certificate {
     /// This type is an opaque wrapper around the various public key types
     /// provided by `swift-crypto`. Construct this key from
     /// one of those types, or decode it from the network.
+    ///
+    /// A key decoded as part of a ``Certificate`` may use an algorithm this library does not support. Such a key
+    /// is kept as encoded: converting it to a `swift-crypto` key returns `nil`, and it validates no signature.
     public struct PublicKey {
         @usableFromInline
         var backing: BackingPublicKey
 
         @inlinable
-        internal init(spki: SubjectPublicKeyInfo) throws {
+        internal init(spki: SubjectPublicKeyInfo, allowingUnsupportedAlgorithm: Bool = false) throws {
             switch spki.algorithmIdentifier {
             case .p256PublicKey:
                 let key = try P256.Signing.PublicKey(x963Representation: spki.key.bytes)
@@ -55,7 +58,10 @@ extension Certificate {
                 let key = try Curve25519.Signing.PublicKey(rawRepresentation: spki.key.bytes)
                 self.backing = .ed25519(key)
             default:
-                throw CertificateError.unsupportedPublicKeyAlgorithm(reason: "\(spki.algorithmIdentifier)")
+                guard allowingUnsupportedAlgorithm else {
+                    throw CertificateError.unsupportedPublicKeyAlgorithm(reason: "\(spki.algorithmIdentifier)")
+                }
+                self.backing = .unsupported(spki)
             }
         }
 
@@ -154,6 +160,8 @@ extension Certificate.PublicKey {
             return rsa.isValidSignature(signature, for: bytes, signatureAlgorithm: signatureAlgorithm)
         case .ed25519(let ed25519):
             return ed25519.isValidSignature(signature, for: bytes, signatureAlgorithm: signatureAlgorithm)
+        case .unsupported:
+            return false
         }
     }
 
@@ -185,6 +193,8 @@ extension Certificate.PublicKey {
             return rsa.isValidSignature(signature, for: bytes, signatureAlgorithm: signatureAlgorithm)
         case .ed25519(let ed25519):
             return ed25519.isValidSignature(signature, for: bytes, signatureAlgorithm: signatureAlgorithm)
+        case .unsupported:
+            return false
         }
     }
 }
@@ -209,6 +219,8 @@ extension Certificate.PublicKey: CustomStringConvertible {
             return "RSA\(publicKey.keySizeInBits).PublicKey"
         case .ed25519:
             return "Ed25519.PublicKey"
+        case .unsupported(let spki):
+            return "UnsupportedPublicKey(\(spki.algorithmIdentifier))"
         }
     }
 }
@@ -222,6 +234,7 @@ extension Certificate.PublicKey {
         case p521(Crypto.P521.Signing.PublicKey)
         case rsa(_CryptoExtras._RSA.Signing.PublicKey)
         case ed25519(Curve25519.Signing.PublicKey)
+        case unsupported(SubjectPublicKeyInfo)
 
         @inlinable
         static func == (lhs: BackingPublicKey, rhs: BackingPublicKey) -> Bool {
@@ -236,6 +249,8 @@ extension Certificate.PublicKey {
                 return l.derRepresentation == r.derRepresentation
             case (.ed25519(let l), .ed25519(let r)):
                 return l.rawRepresentation == r.rawRepresentation
+            case (.unsupported(let l), .unsupported(let r)):
+                return l == r
             default:
                 return false
             }
@@ -259,6 +274,9 @@ extension Certificate.PublicKey {
             case .ed25519(let digest):
                 hasher.combine(4)
                 hasher.combine(digest.rawRepresentation)
+            case .unsupported(let spki):
+                hasher.combine(5)
+                hasher.combine(spki)
             }
         }
     }
@@ -287,6 +305,9 @@ extension SubjectPublicKeyInfo {
         case .ed25519(let ed25519):
             algorithmIdentifier = .ed25519
             key = .init(bytes: ArraySlice(ed25519.rawRepresentation))
+        case .unsupported(let spki):
+            algorithmIdentifier = spki.algorithmIdentifier
+            key = spki.key
         }
 
         self.algorithmIdentifier = algorithmIdentifier
