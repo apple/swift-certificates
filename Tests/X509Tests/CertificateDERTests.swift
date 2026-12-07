@@ -893,6 +893,40 @@ final class CertificatePrivateKeyDEREncodedTests: XCTestCase {
         }
     }
 
+    func testOneAsymmetricKeyV2() throws {
+        // RFC 5958's v2 may carry the public key as `[1] IMPLICIT BIT STRING` after the attributes.
+        let key = Curve25519.Signing.PrivateKey()
+        guard case .constructed(let fields) = try DER.parse(key.derRepresentation as [UInt8]).content else {
+            XCTFail("PKCS#8 is not a SEQUENCE")
+            return
+        }
+        let publicKey = ASN1BitString(bytes: ArraySlice(key.publicKey.rawRepresentation))
+
+        func pkcs8(version: Int, publicKey: ASN1BitString?) throws -> [UInt8] {
+            var coder = DER.Serializer()
+            try coder.appendConstructedNode(identifier: .sequence) { coder in
+                try coder.serialize(version)
+                for field in fields.dropFirst() {
+                    coder.serializeRawBytes(field.encodedBytes)
+                }
+                try coder.serializeOptionalImplicitlyTagged(
+                    publicKey,
+                    withIdentifier: .init(tagWithNumber: 1, tagClass: .contextSpecific)
+                )
+            }
+            return coder.serializedBytes
+        }
+
+        XCTAssertEqual(
+            try Certificate.PrivateKey(derBytes: pkcs8(version: 1, publicKey: publicKey)).backing,
+            .ed25519(key)
+        )
+        XCTAssertEqual(try Certificate.PrivateKey(derBytes: pkcs8(version: 1, publicKey: nil)).backing, .ed25519(key))
+        // Only v2 has the public key field, and there is no v3.
+        XCTAssertThrowsError(try Certificate.PrivateKey(derBytes: pkcs8(version: 0, publicKey: publicKey)))
+        XCTAssertThrowsError(try Certificate.PrivateKey(derBytes: pkcs8(version: 2, publicKey: nil)))
+    }
+
     func testRSA() throws {
         // Unlike other algorithms, RSA's bytes representation is not in PKCS#8 format, so we have
         // to bridge it by first serialising the key as a PKCS#8 PEM document, and then getting

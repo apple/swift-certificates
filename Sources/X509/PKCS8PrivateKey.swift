@@ -28,15 +28,18 @@
 
 import SwiftASN1
 
-// For PKCS#8 we need the following for the private key:
+// For PKCS#8 we need the following for the private key (RFC 5958, which extends RFC 5208's PrivateKeyInfo):
 //
-// PrivateKeyInfo ::= SEQUENCE {
+// OneAsymmetricKey ::= SEQUENCE {
 //   version                   Version,
 //   privateKeyAlgorithm       PrivateKeyAlgorithmIdentifier,
 //   privateKey                PrivateKey,
-//   attributes           [0]  IMPLICIT Attributes OPTIONAL }
+//   attributes           [0]  IMPLICIT Attributes OPTIONAL,
+//   ...,
+//   [[2: publicKey       [1]  IMPLICIT PublicKey OPTIONAL ]],
+//   ... }
 //
-// Version ::= INTEGER
+// Version ::= INTEGER { v1(0), v2(1) } (v1, ..., v2)
 //
 // PrivateKeyAlgorithmIdentifier ::= AlgorithmIdentifier
 //
@@ -44,7 +47,10 @@ import SwiftASN1
 //
 // Attributes ::= SET OF Attribute
 //
-// We disregard the attributes because we don't support them anyway.
+// PublicKey ::= BIT STRING
+//
+// We disregard the attributes because we don't support them anyway, and the public key because it is derived from
+// the private key.
 //
 @usableFromInline
 struct PKCS8PrivateKey: DERImplicitlyTaggable, Sendable {
@@ -63,7 +69,7 @@ struct PKCS8PrivateKey: DERImplicitlyTaggable, Sendable {
     init(derEncoded rootNode: ASN1Node, withIdentifier identifier: ASN1Identifier) throws {
         self = try DER.sequence(rootNode, identifier: identifier) { nodes in
             let version = try Int(derEncoded: &nodes)
-            guard version == 0 else {
+            guard version == 0 || version == 1 else {
                 throw ASN1Error.invalidASN1Object(reason: "Invalid version")
             }
 
@@ -75,6 +81,13 @@ struct PKCS8PrivateKey: DERImplicitlyTaggable, Sendable {
                 guard case .constructed = node.content else {
                     throw ASN1Error.invalidASN1Object(reason: "PKCS#8 attributes must be constructed")
                 }
+            }
+
+            if version == 1 {
+                let _: ASN1BitString? = try DER.optionalImplicitlyTagged(
+                    &nodes,
+                    tag: .init(tagWithNumber: 1, tagClass: .contextSpecific)
+                )
             }
 
             return .init(algorithm: algorithm, privateKey: privateKeyBytes)
