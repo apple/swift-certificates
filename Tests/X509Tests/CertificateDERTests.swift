@@ -430,6 +430,67 @@ final class CertificateDERTests: XCTestCase {
         XCTAssertEqual(reserializedCert, serializedCert)
     }
 
+    func testUniqueIdentifiersAreImplicitlyTagged() throws {
+        // RFC 5280 section 4.1 declares both fields `IMPLICIT UniqueIdentifier`, so
+        // each is a primitive BIT STRING carrying tag [1] or [2] directly.
+        let name = try DistinguishedName {
+            CommonName("Test")
+        }
+        let key = P256.Signing.PrivateKey()
+        let issuerUniqueID = ASN1BitString(bytes: [0x01, 0x02])
+        let subjectUniqueID = ASN1BitString(bytes: [0x03, 0x04])
+
+        func tbsCertificateBytes(uniqueIdentifiers: (inout DER.Serializer) throws -> Void) throws -> [UInt8] {
+            var coder = DER.Serializer()
+            try coder.appendConstructedNode(identifier: .sequence) { coder in
+                try coder.serialize(
+                    Certificate.Version.v3.rawValue,
+                    explicitlyTaggedWithTagNumber: 0,
+                    tagClass: .contextSpecific
+                )
+                try coder.serialize(Certificate.SerialNumber().bytes)
+                try coder.serialize(AlgorithmIdentifier.ecdsaWithSHA256)
+                try coder.serialize(name)
+                try coder.serialize(
+                    try Validity(notBefore: .makeTime(from: Date()), notAfter: .makeTime(from: Date() + 100))
+                )
+                try coder.serialize(name)
+                try coder.serialize(SubjectPublicKeyInfo(.init(key.publicKey)))
+                try uniqueIdentifiers(&coder)
+            }
+            return coder.serializedBytes
+        }
+
+        let implicitlyTagged = try tbsCertificateBytes { coder in
+            try coder.serializeOptionalImplicitlyTagged(
+                issuerUniqueID,
+                withIdentifier: .init(tagWithNumber: 1, tagClass: .contextSpecific)
+            )
+            try coder.serializeOptionalImplicitlyTagged(
+                subjectUniqueID,
+                withIdentifier: .init(tagWithNumber: 2, tagClass: .contextSpecific)
+            )
+        }
+        XCTAssertEqual(
+            Array(implicitlyTagged.suffix(10)),
+            [0x81, 0x03, 0x00, 0x01, 0x02, 0x82, 0x03, 0x00, 0x03, 0x04]
+        )
+
+        let tbsCertificate = try TBSCertificate(derEncoded: implicitlyTagged)
+        XCTAssertEqual(tbsCertificate.issuerUniqueID, issuerUniqueID)
+        XCTAssertEqual(tbsCertificate.subjectUniqueID, subjectUniqueID)
+
+        var coder = DER.Serializer()
+        try coder.serialize(tbsCertificate)
+        XCTAssertEqual(coder.serializedBytes, implicitlyTagged)
+
+        let explicitlyTagged = try tbsCertificateBytes { coder in
+            try coder.serialize(issuerUniqueID, explicitlyTaggedWithTagNumber: 1, tagClass: .contextSpecific)
+            try coder.serialize(subjectUniqueID, explicitlyTaggedWithTagNumber: 2, tagClass: .contextSpecific)
+        }
+        XCTAssertThrowsError(try TBSCertificate(derEncoded: explicitlyTagged))
+    }
+
     func testRSAKeyFormatOutputIsCorrect() throws {
         // A quick test here, we just encode and decode an RSA key.
         let publicKey = try Certificate.PublicKey(_RSA.Signing.PrivateKey(keySize: .bits2048).publicKey)
