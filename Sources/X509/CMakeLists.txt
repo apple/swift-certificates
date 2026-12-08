@@ -64,6 +64,7 @@ add_library(X509
   "GeneralName.swift"
   "Lock.swift"
   "LockedValueBox.swift"
+  "MLDSA.swift"
   "OCSP/BasicOCSPResponse.swift"
   "OCSP/DirectoryString.swift"
   "OCSP/OCSPCertID.swift"
@@ -125,7 +126,7 @@ target_link_libraries(X509 PUBLIC
   $<$<NOT:$<PLATFORM_ID:Darwin>>:dispatch>
   $<$<NOT:$<PLATFORM_ID:Darwin>>:Foundation>
   Crypto
-  _CryptoExtras
+  CryptoExtras
   SwiftASN1
   _CertificateInternals)
 set_target_properties(X509 PROPERTIES

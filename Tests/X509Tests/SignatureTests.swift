@@ -14,7 +14,7 @@
 
 import XCTest
 @preconcurrency import Crypto
-import _CryptoExtras
+import CryptoExtras
 import SwiftASN1
 @testable import X509
 #if canImport(Darwin)
@@ -104,6 +104,10 @@ final class SignatureTests: XCTestCase {
         // EdDSA algorithms
         0x0807: Certificate.SignatureAlgorithm.ed25519,
         // ed448 is currenlty not supported
+
+        // ML-DSA algorithms from draft-ietf-tls-mldsa
+        0x0905: Certificate.SignatureAlgorithm.mldsa65,
+        0x0906: Certificate.SignatureAlgorithm.mldsa87,
 
         // RSASSA-PSS algorithms with public key OID RSASSA-PSS
         // Currently not supported

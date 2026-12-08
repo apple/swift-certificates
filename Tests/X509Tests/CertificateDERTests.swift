@@ -21,7 +21,7 @@ import XCTest
 import SwiftASN1
 @testable @_spi(FixedExpiryValidationTime) import X509
 import Crypto
-import _CryptoExtras
+import CryptoExtras
 
 #if canImport(Security)
 import Security
@@ -928,7 +928,7 @@ final class CertificatePrivateKeyDEREncodedTests: XCTestCase {
         // Unlike other algorithms, RSA's bytes representation is not in PKCS#8 format, so we have
         // to bridge it by first serialising the key as a PKCS#8 PEM document, and then getting
         // its DER bytes.
-        let key = try _CryptoExtras._RSA.Signing.PrivateKey(keySize: .bits2048)
+        let key = try CryptoExtras._RSA.Signing.PrivateKey(keySize: .bits2048)
         let pkcs8 = key.pkcs8PEMRepresentation
         let pemDoc = try PEMDocument(pemString: pkcs8)
         let derBytes = pemDoc.derBytes
