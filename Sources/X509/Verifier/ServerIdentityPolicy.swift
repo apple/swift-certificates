@@ -271,8 +271,7 @@ extension Certificate {
     ) -> PolicyEvaluationResult {
         // We want to begin by checking the subjectAlternativeName fields. If there are any fields
         // in there that we could validate against (either IP or hostname) we will validate against
-        // them, and then refuse to check the commonName field. If there are no SAN fields to
-        // validate against, we'll check commonName.
+        // them.
         //
         // If the SAN field is invalid and we can't parse it, we fail.
         let subjectAlternativeNames: SubjectAlternativeNames
@@ -308,24 +307,7 @@ extension Certificate {
             return .failsToMeetPolicy(reason: "None of the names in SAN extension matched: \(subjectAlternativeNames)")
         }
 
-        // In the absence of any matchable subjectAlternativeNames, we can fall back to checking
-        // the common name. This is a deprecated practice, and in a future release we should
-        // stop doing this.
-        //
-        // As distinguished names move from least significant to most significant, we actually
-        // want the _last_ CN value.
-        guard let commonName = self.subject.lastCommonName else {
-            // No CN, no match.
-            return .failsToMeetPolicy(reason: "No SAN extension and no common name")
-        }
-
-        // We have a common name. Let's check it against the provided hostname. We never check
-        // the common name against the IP address.
-        guard let cn = String(commonName), Self.matchHostname(serverHostname: serverHostname, dnsName: cn) else {
-            return .failsToMeetPolicy(reason: "Common name \(commonName) does not match expected hostname")
-        }
-
-        return .meetsPolicy
+        return .failsToMeetPolicy(reason: "No SANs to match against.")
     }
 
     private static func matchHostname(
