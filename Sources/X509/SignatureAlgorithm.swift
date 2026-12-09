@@ -69,6 +69,12 @@ extension Certificate {
         /// This value represents an EdDSA signature using Curve25519.
         public static let ed25519 = Self(algorithmIdentifier: .ed25519)
 
+        /// This value represents an ML-DSA-65 signature, as defined in RFC 9881.
+        public static let mldsa65 = Self(algorithmIdentifier: .mldsa65)
+
+        /// This value represents an ML-DSA-87 signature, as defined in RFC 9881.
+        public static let mldsa87 = Self(algorithmIdentifier: .mldsa87)
+
         /// Whether this algorithm represents an ECDSA signature.
         @inlinable
         var isECDSA: Bool {
@@ -118,6 +124,10 @@ extension Certificate.SignatureAlgorithm: CustomStringConvertible {
             return "SignatureAlgorithm.sha512WithRSAEncryption"
         case .ed25519:
             return "SignatureAlgorithm.ed25519"
+        case .mldsa65:
+            return "SignatureAlgorithm.mldsa65"
+        case .mldsa87:
+            return "SignatureAlgorithm.mldsa87"
         default:
             return "SignatureAlgorithm(\(self._algorithmIdentifier))"
         }
@@ -175,6 +185,11 @@ extension Certificate.SignatureAlgorithm {
                 return 0x0601
             case .ed25519:
                 return 0x0807
+            // Code points from draft-ietf-tls-mldsa.
+            case .mldsa65:
+                return 0x0905
+            case .mldsa87:
+                return 0x0906
             default:
                 throw CertificateError.unsupportedSignatureAlgorithm(
                     reason: "SignatureAlgorithm(\(self)) has an unsupported value"
@@ -208,6 +223,11 @@ extension Certificate.SignatureAlgorithm {
             self = .sha512WithRSAEncryption
         case 0x0807:
             self = .ed25519
+        // Code points from draft-ietf-tls-mldsa.
+        case 0x0905:
+            self = .mldsa65
+        case 0x0906:
+            self = .mldsa87
         default:
             return nil
         }
