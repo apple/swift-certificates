@@ -275,11 +275,15 @@ extension Certificate {
         // validate against, we'll check commonName.
         //
         // If the SAN field is invalid and we can't parse it, we fail.
-        let subjectAlternativeNames: SubjectAlternativeNames
+        let subjectAlternativeNames: SubjectAlternativeNames?
         do {
-            subjectAlternativeNames = try self.extensions.subjectAlternativeNames ?? SubjectAlternativeNames()
+            subjectAlternativeNames = try self.extensions.subjectAlternativeNames
         } catch {
             return .failsToMeetPolicy(reason: "Error parsing SAN field, cert cannot be trusted: \(error)")
+        }
+
+        guard let subjectAlternativeNames else {
+            return .failsToMeetPolicy(reason: "No SAN extension.")
         }
 
         var checkedMatch = false
@@ -306,23 +310,6 @@ extension Certificate {
         guard !checkedMatch else {
             // We had some subject alternative names, but none matched. We failed here.
             return .failsToMeetPolicy(reason: "None of the names in SAN extension matched: \(subjectAlternativeNames)")
-        }
-
-        // In the absence of any matchable subjectAlternativeNames, we can fall back to checking
-        // the common name. This is a deprecated practice, and in a future release we should
-        // stop doing this.
-        //
-        // As distinguished names move from least significant to most significant, we actually
-        // want the _last_ CN value.
-        guard let commonName = self.subject.lastCommonName else {
-            // No CN, no match.
-            return .failsToMeetPolicy(reason: "No SAN extension and no common name")
-        }
-
-        // We have a common name. Let's check it against the provided hostname. We never check
-        // the common name against the IP address.
-        guard let cn = String(commonName), Self.matchHostname(serverHostname: serverHostname, dnsName: cn) else {
-            return .failsToMeetPolicy(reason: "Common name \(commonName) does not match expected hostname")
         }
 
         return .meetsPolicy

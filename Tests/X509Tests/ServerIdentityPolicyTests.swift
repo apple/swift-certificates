@@ -551,7 +551,8 @@ final class ServerIdentityPolicyTestsDeprecated: XCTestCase {
     }
 
     @available(*, deprecated, message: "deprecated because it uses deprecated API")
-    func testFallsBackToCommonName() async throws {
+    func testDoesNotFallBackToCommonName() async throws {
+        // The certificate has no SANs. It has a CN but we never match against the CN.
         let roots = CertificateStore([multiCNCert])
         var verifier = Verifier(
             rootCertificates: roots,
@@ -559,24 +560,7 @@ final class ServerIdentityPolicyTestsDeprecated: XCTestCase {
                 ServerIdentityPolicy(serverHostname: "localhost", serverIP: nil)
             }
         )
-        await XCTAssertValidCertificateDeprecated(
-            await verifier.validate(
-                leafCertificate: multiCNCert,
-                intermediates: CertificateStore()
-            )
-        )
-    }
-
-    @available(*, deprecated, message: "deprecated because it uses deprecated API")
-    func testLowercasesForCommonName() async throws {
-        let roots = CertificateStore([multiCNCert])
-        var verifier = Verifier(
-            rootCertificates: roots,
-            policy: {
-                ServerIdentityPolicy(serverHostname: "LoCaLhOsT", serverIP: nil)
-            }
-        )
-        await XCTAssertValidCertificateDeprecated(
+        await XCTAssertInvalidCertificateDeprecated(
             await verifier.validate(
                 leafCertificate: multiCNCert,
                 intermediates: CertificateStore()
@@ -1044,7 +1028,8 @@ final class ServerIdentityPolicyTests: XCTestCase {
         )
     }
 
-    func testFallsBackToCommonName() async throws {
+    func testDoesNotFallBackToCommonName() async throws {
+        // The certificate has no SANs. It has a CN but we never match against the CN.
         let roots = CertificateStore([multiCNCert])
         var verifier = Verifier(
             rootCertificates: roots,
@@ -1052,23 +1037,7 @@ final class ServerIdentityPolicyTests: XCTestCase {
                 ServerIdentityPolicy(serverHostname: "localhost", serverIP: nil)
             }
         )
-        await XCTAssertValidCertificate(
-            await verifier.validate(
-                leaf: multiCNCert,
-                intermediates: CertificateStore()
-            )
-        )
-    }
-
-    func testLowercasesForCommonName() async throws {
-        let roots = CertificateStore([multiCNCert])
-        var verifier = Verifier(
-            rootCertificates: roots,
-            policy: {
-                ServerIdentityPolicy(serverHostname: "LoCaLhOsT", serverIP: nil)
-            }
-        )
-        await XCTAssertValidCertificate(
+        await XCTAssertInvalidCertificate(
             await verifier.validate(
                 leaf: multiCNCert,
                 intermediates: CertificateStore()
