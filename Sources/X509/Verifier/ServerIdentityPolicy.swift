@@ -271,19 +271,14 @@ extension Certificate {
     ) -> PolicyEvaluationResult {
         // We want to begin by checking the subjectAlternativeName fields. If there are any fields
         // in there that we could validate against (either IP or hostname) we will validate against
-        // them, and then refuse to check the commonName field. If there are no SAN fields to
-        // validate against, we'll check commonName.
+        // them.
         //
         // If the SAN field is invalid and we can't parse it, we fail.
-        let subjectAlternativeNames: SubjectAlternativeNames?
+        let subjectAlternativeNames: SubjectAlternativeNames
         do {
-            subjectAlternativeNames = try self.extensions.subjectAlternativeNames
+            subjectAlternativeNames = try self.extensions.subjectAlternativeNames ?? SubjectAlternativeNames()
         } catch {
             return .failsToMeetPolicy(reason: "Error parsing SAN field, cert cannot be trusted: \(error)")
-        }
-
-        guard let subjectAlternativeNames else {
-            return .failsToMeetPolicy(reason: "No SAN extension.")
         }
 
         var checkedMatch = false
@@ -312,7 +307,7 @@ extension Certificate {
             return .failsToMeetPolicy(reason: "None of the names in SAN extension matched: \(subjectAlternativeNames)")
         }
 
-        return .meetsPolicy
+        return .failsToMeetPolicy(reason: "No SANs to match against.")
     }
 
     private static func matchHostname(

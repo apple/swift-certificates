@@ -131,6 +131,24 @@ private let multiSANCert = try! Certificate(
     },
     issuerPrivateKey: key
 )
+
+private let emptySANCert = try! Certificate(
+    version: .v3,
+    serialNumber: Certificate.SerialNumber(),
+    publicKey: key.publicKey,
+    notValidBefore: Date() - .days(1),
+    notValidAfter: Date() + .days(354),
+    issuer: localhostName,
+    subject: localhostName,
+    signatureAlgorithm: .ecdsaWithSHA256,
+    extensions: Certificate.Extensions {
+        BasicConstraints.notCertificateAuthority
+
+        SubjectAlternativeNames([])
+    },
+    issuerPrivateKey: key
+)
+
 private let multiCNCert = try! Certificate(
     version: .v3,
     serialNumber: Certificate.SerialNumber(),
@@ -635,6 +653,24 @@ final class ServerIdentityPolicyTestsDeprecated: XCTestCase {
             )
         )
     }
+
+    @available(*, deprecated, message: "deprecated because it uses deprecated API")
+    func testRejectsEmptySANExtension() async throws {
+        // The SAN extension is present but contains no names, so there is nothing to match against.
+        let roots = CertificateStore([emptySANCert])
+        var verifier = Verifier(
+            rootCertificates: roots,
+            policy: {
+                ServerIdentityPolicy(serverHostname: "localhost", serverIP: nil)
+            }
+        )
+        await XCTAssertInvalidCertificateDeprecated(
+            await verifier.validate(
+                leafCertificate: emptySANCert,
+                intermediates: CertificateStore()
+            )
+        )
+    }
 }
 
 extension ASN1OctetString {
@@ -1104,6 +1140,23 @@ final class ServerIdentityPolicyTests: XCTestCase {
         await XCTAssertInvalidCertificate(
             await verifier.validate(
                 leaf: weirdoSANCert,
+                intermediates: CertificateStore()
+            )
+        )
+    }
+
+    func testRejectsEmptySANExtension() async throws {
+        // The SAN extension is present but contains no names, so there is nothing to match against.
+        let roots = CertificateStore([emptySANCert])
+        var verifier = Verifier(
+            rootCertificates: roots,
+            policy: {
+                ServerIdentityPolicy(serverHostname: "localhost", serverIP: nil)
+            }
+        )
+        await XCTAssertInvalidCertificate(
+            await verifier.validate(
+                leaf: emptySANCert,
                 intermediates: CertificateStore()
             )
         )
