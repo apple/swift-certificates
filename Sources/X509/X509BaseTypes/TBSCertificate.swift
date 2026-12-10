@@ -121,12 +121,14 @@ struct TBSCertificate: DERImplicitlyTaggable, Hashable, Sendable {
             let validity = try Validity(derEncoded: &nodes)
             let subject = try DistinguishedName.derEncoded(&nodes)
             let subjectPublicKeyInfo = try SubjectPublicKeyInfo(derEncoded: &nodes)
-            let issuerUniqueID = try DER.optionalExplicitlyTagged(&nodes, tagNumber: 1, tagClass: .contextSpecific) {
-                try UniqueIdentifier(derEncoded: $0)
-            }
-            let subjectUniqueID = try DER.optionalExplicitlyTagged(&nodes, tagNumber: 2, tagClass: .contextSpecific) {
-                try UniqueIdentifier(derEncoded: $0)
-            }
+            let issuerUniqueID: UniqueIdentifier? = try DER.optionalImplicitlyTagged(
+                &nodes,
+                tag: .init(tagWithNumber: 1, tagClass: .contextSpecific)
+            )
+            let subjectUniqueID: UniqueIdentifier? = try DER.optionalImplicitlyTagged(
+                &nodes,
+                tag: .init(tagWithNumber: 2, tagClass: .contextSpecific)
+            )
             let extensions = try DER.optionalExplicitlyTagged(&nodes, tagNumber: 3, tagClass: .contextSpecific) {
                 try DER.sequence(of: Certificate.Extension.self, identifier: .sequence, rootNode: $0)
             }
@@ -158,12 +160,14 @@ struct TBSCertificate: DERImplicitlyTaggable, Hashable, Sendable {
             try coder.serialize(self.validity)
             try coder.serialize(self.subject)
             try coder.serialize(SubjectPublicKeyInfo(self.publicKey))
-            if let issuerUniqueID = self.issuerUniqueID {
-                try coder.serialize(issuerUniqueID, explicitlyTaggedWithTagNumber: 1, tagClass: .contextSpecific)
-            }
-            if let subjectUniqueID = self.subjectUniqueID {
-                try coder.serialize(subjectUniqueID, explicitlyTaggedWithTagNumber: 2, tagClass: .contextSpecific)
-            }
+            try coder.serializeOptionalImplicitlyTagged(
+                self.issuerUniqueID,
+                withIdentifier: .init(tagWithNumber: 1, tagClass: .contextSpecific)
+            )
+            try coder.serializeOptionalImplicitlyTagged(
+                self.subjectUniqueID,
+                withIdentifier: .init(tagWithNumber: 2, tagClass: .contextSpecific)
+            )
             if self.extensions.count > 0 {
                 try coder.serialize(explicitlyTaggedWithTagNumber: 3, tagClass: .contextSpecific) { coder in
                     try coder.serializeSequenceOf(extensions)
