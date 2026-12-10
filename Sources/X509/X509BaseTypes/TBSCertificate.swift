@@ -140,7 +140,7 @@ struct TBSCertificate: DERImplicitlyTaggable, Hashable, Sendable {
                 issuer: issuer,
                 validity: validity,
                 subject: subject,
-                publicKey: try Certificate.PublicKey(spki: subjectPublicKeyInfo),
+                publicKey: try Certificate.PublicKey(spki: subjectPublicKeyInfo, allowingUnsupportedAlgorithm: true),
                 issuerUniqueID: issuerUniqueID,
                 subjectUniqueID: subjectUniqueID,
                 extensions: try Certificate.Extensions(extensions ?? [])
