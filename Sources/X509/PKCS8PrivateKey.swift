@@ -88,13 +88,7 @@ struct PKCS8PrivateKey: DERImplicitlyTaggable, Sendable {
         try coder.appendConstructedNode(identifier: identifier) { coder in
             try coder.serialize(0)  // version
             try coder.serialize(self.algorithm)
-
-            // Here's a weird one: we recursively serialize the private key, and then turn the bytes into an octet string.
-            var subCoder = DER.Serializer()
-            try subCoder.serialize(self.privateKey)
-            let serializedKey = ASN1OctetString(contentBytes: subCoder.serializedBytes[...])
-
-            try coder.serialize(serializedKey)
+            try coder.serialize(self.privateKey)
         }
     }
 }

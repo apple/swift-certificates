@@ -34,9 +34,11 @@ extension Curve25519.Signing.PrivateKey {
         // The DER representation we want is a PKCS8 private key. Somewhat annoyingly
         // for us, we have to wrap the key bytes in an extra layer of ASN1OctetString
         // which we encode separately.
+        var curvePrivateKey = DER.Serializer()
+        try! curvePrivateKey.serialize(ASN1OctetString(contentBytes: ArraySlice(self.rawRepresentation)))
         let pkcs8Key = PKCS8PrivateKey(
             algorithm: .ed25519,
-            privateKey: ASN1OctetString(contentBytes: ArraySlice(self.rawRepresentation))
+            privateKey: ASN1OctetString(contentBytes: curvePrivateKey.serializedBytes[...])
         )
         var serializer = DER.Serializer()
         try! serializer.serialize(pkcs8Key)

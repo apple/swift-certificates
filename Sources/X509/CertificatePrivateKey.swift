@@ -19,7 +19,7 @@ import FoundationEssentials
 import Foundation
 #endif
 @preconcurrency import Crypto
-import _CryptoExtras
+import CryptoExtras
 
 @available(macOS 10.15, iOS 13, watchOS 6, tvOS 13, macCatalyst 13, visionOS 1.0, *)
 extension Certificate {
@@ -75,7 +75,23 @@ extension Certificate {
             self.backing = .ed25519(ed25519)
         }
 
-        #if canImport(Darwin)
+        /// Construct a private key wrapping an ML-DSA-65 private key.
+        /// - Parameter mldsa65: The ML-DSA-65 private key to wrap.
+        @available(macOS 26, iOS 26, watchOS 26, tvOS 26, macCatalyst 26, visionOS 26, *)
+        @inlinable
+        public init(_ mldsa65: MLDSA65.PrivateKey) {
+            self.backing = .mldsa(mldsa65)
+        }
+
+        /// Construct a private key wrapping an ML-DSA-87 private key.
+        /// - Parameter mldsa87: The ML-DSA-87 private key to wrap.
+        @available(macOS 26, iOS 26, watchOS 26, tvOS 26, macCatalyst 26, visionOS 26, *)
+        @inlinable
+        public init(_ mldsa87: MLDSA87.PrivateKey) {
+            self.backing = .mldsa(mldsa87)
+        }
+
+        #if canImport(Security)
         /// Construct a private key wrapping a SecureEnclave.P256 private key.
         /// - Parameter secureEnclaveP256: The SecureEnclave.P256 private key to wrap.
         @inlinable
@@ -118,7 +134,7 @@ extension Certificate {
                 return try p521.signature(for: bytes, signatureAlgorithm: signatureAlgorithm)
             case .rsa(let rsa):
                 return try rsa.signature(for: bytes, signatureAlgorithm: signatureAlgorithm)
-            #if canImport(Darwin)
+            #if canImport(Security)
             case .secureEnclaveP256(let secureEnclaveP256):
                 return try secureEnclaveP256.signature(for: bytes, signatureAlgorithm: signatureAlgorithm)
             case .secKey(let secKeyWrapper):
@@ -126,6 +142,8 @@ extension Certificate {
             #endif
             case .ed25519(let ed25519):
                 return try ed25519.signature(for: bytes, signatureAlgorithm: signatureAlgorithm)
+            case .mldsa(let mldsa):
+                return try mldsa.signature(for: bytes, signatureAlgorithm: signatureAlgorithm)
             case .custom(let custom):
                 return try custom.signSynchronously(bytes: bytes, signatureAlgorithm: signatureAlgorithm)
             }
@@ -163,7 +181,7 @@ extension Certificate {
                 return PublicKey(p521.publicKey)
             case .rsa(let rsa):
                 return PublicKey(rsa.publicKey)
-            #if canImport(Darwin)
+            #if canImport(Security)
             case .secureEnclaveP256(let secureEnclaveP256):
                 return PublicKey(secureEnclaveP256.publicKey)
             case .secKey(let secKeyWrapper):
@@ -171,6 +189,8 @@ extension Certificate {
             #endif
             case .ed25519(let ed25519):
                 return PublicKey(ed25519.publicKey)
+            case .mldsa(let mldsa):
+                return PublicKey(backing: .mldsa(mldsa.publicKey))
             case .custom(let custom):
                 return custom.publicKey
             }
@@ -187,7 +207,7 @@ extension Certificate {
                 return .ecdsaWithSHA512
             case .rsa:
                 return .sha256WithRSAEncryption
-            #if canImport(Darwin)
+            #if canImport(Security)
             case .secureEnclaveP256:
                 return .ecdsaWithSHA256
             case .secKey(let key):
@@ -207,6 +227,8 @@ extension Certificate {
             #endif
             case .ed25519:
                 return .ed25519
+            case .mldsa(let mldsa):
+                return mldsa.mldsaAlgorithm.signatureAlgorithm
             case .custom(let custom):
                 return custom.defaultSignatureAlgorithm
             }
@@ -232,7 +254,7 @@ extension Certificate.PrivateKey: CustomStringConvertible {
             return "P521.PrivateKey"
         case .rsa(let publicKey):
             return "RSA\(publicKey.keySizeInBits).PrivateKey"
-        #if canImport(Darwin)
+        #if canImport(Security)
         case .secureEnclaveP256:
             return "SecureEnclave.P256.PrivateKey"
         case .secKey:
@@ -240,6 +262,8 @@ extension Certificate.PrivateKey: CustomStringConvertible {
         #endif
         case .ed25519:
             return "Ed25519.PrivateKey"
+        case .mldsa(let mldsa):
+            return "\(mldsa.mldsaAlgorithm.keyTypeName).PrivateKey"
         case .custom(let custom):
             if let custom = custom as? CustomStringConvertible {
                 return custom.description
@@ -256,12 +280,13 @@ extension Certificate.PrivateKey {
         case p256(Crypto.P256.Signing.PrivateKey)
         case p384(Crypto.P384.Signing.PrivateKey)
         case p521(Crypto.P521.Signing.PrivateKey)
-        case rsa(_CryptoExtras._RSA.Signing.PrivateKey)
-        #if canImport(Darwin)
+        case rsa(CryptoExtras._RSA.Signing.PrivateKey)
+        #if canImport(Security)
         case secureEnclaveP256(SecureEnclave.P256.Signing.PrivateKey)
         case secKey(SecKeyWrapper)
         #endif
         case ed25519(Crypto.Curve25519.Signing.PrivateKey)
+        case mldsa(any MLDSAPrivateKeyImplementation)
         case custom(any CustomPrivateKey)
 
         @inlinable
@@ -275,7 +300,7 @@ extension Certificate.PrivateKey {
                 return l.rawRepresentation == r.rawRepresentation
             case (.rsa(let l), .rsa(let r)):
                 return l.derRepresentation == r.derRepresentation
-            #if canImport(Darwin)
+            #if canImport(Security)
             case (.secureEnclaveP256(let l), .secureEnclaveP256(let r)):
                 return l.dataRepresentation == r.dataRepresentation
             case (.secKey(let l), .secKey(let r)):
@@ -283,6 +308,9 @@ extension Certificate.PrivateKey {
             #endif
             case (.ed25519(let l), .ed25519(let r)):
                 return l.rawRepresentation == r.rawRepresentation
+            case (.mldsa(let l), .mldsa(let r)):
+                return l.mldsaAlgorithm == r.mldsaAlgorithm
+                    && l.pkcs8PrivateKey == r.pkcs8PrivateKey
             case (.custom(let l), .custom(let r)):
                 return l.publicKey == r.publicKey
             default:
@@ -305,7 +333,7 @@ extension Certificate.PrivateKey {
             case .rsa(let digest):
                 hasher.combine(3)
                 hasher.combine(digest.derRepresentation)
-            #if canImport(Darwin)
+            #if canImport(Security)
             case .secureEnclaveP256(let digest):
                 hasher.combine(4)
                 hasher.combine(digest.dataRepresentation)
@@ -317,6 +345,10 @@ extension Certificate.PrivateKey {
             case .ed25519(let digest):
                 hasher.combine(6)
                 hasher.combine(digest.rawRepresentation)
+            case .mldsa(let mldsa):
+                hasher.combine(7)
+                hasher.combine(mldsa.mldsaAlgorithm)
+                hasher.combine(mldsa.pkcs8PrivateKey)
             case .custom(let key):
                 hasher.combine(key)
             }
@@ -344,7 +376,7 @@ extension Certificate.PrivateKey {
     public init(pemDocument: PEMDocument) throws {
         switch pemDocument.discriminator {
         case Self.pemDiscriminatorForRSA:
-            self = try .init(_CryptoExtras._RSA.Signing.PrivateKey.init(derRepresentation: pemDocument.derBytes))
+            self = try .init(CryptoExtras._RSA.Signing.PrivateKey.init(derRepresentation: pemDocument.derBytes))
 
         case Self.pemDiscriminatorForSEC1:
             let sec1 = try SEC1PrivateKey(derEncoded: pemDocument.derBytes)
@@ -384,7 +416,7 @@ extension Certificate.PrivateKey {
         case .p384(let key): return try PEMDocument(pemString: key.pemRepresentation)
         case .p521(let key): return try PEMDocument(pemString: key.pemRepresentation)
         case .rsa(let key): return try PEMDocument(pemString: key.pemRepresentation)
-        #if canImport(Darwin)
+        #if canImport(Security)
         case .secureEnclaveP256:
             throw CertificateError.unsupportedPrivateKey(
                 reason: "secure enclave private keys can not be serialised as PEM"
@@ -392,6 +424,7 @@ extension Certificate.PrivateKey {
         case .secKey(let key): return try key.pemDocument()
         #endif
         case .ed25519(let key): return key.pemRepresentation
+        case .mldsa(let key): return key.pemDocument
         case .custom(let key): return try key.serializeAsPEM()
         }
     }
@@ -413,9 +446,15 @@ extension Certificate.PrivateKey {
             self = try .init(ecdsaAlgorithm: pkcs8.algorithm, rawEncodedPrivateKey: sec1.privateKey.bytes)
 
         case .rsaKey:
-            self = try .init(_CryptoExtras._RSA.Signing.PrivateKey(derRepresentation: pkcs8.privateKey.bytes))
+            self = try .init(CryptoExtras._RSA.Signing.PrivateKey(derRepresentation: pkcs8.privateKey.bytes))
         case .ed25519:
             self = try .init(Curve25519.Signing.PrivateKey(pkcs8Key: pkcs8))
+        case .mldsa65:
+            let key = try MLDSAAlgorithm.mldsa65.privateKey(pkcs8PrivateKey: pkcs8.privateKey.bytes)
+            self = .init(backing: .mldsa(key))
+        case .mldsa87:
+            let key = try MLDSAAlgorithm.mldsa87.privateKey(pkcs8PrivateKey: pkcs8.privateKey.bytes)
+            self = .init(backing: .mldsa(key))
         default:
             throw CertificateError.unsupportedPrivateKey(reason: "unknown algorithm \(pkcs8.algorithm)")
         }
@@ -435,7 +474,7 @@ extension Certificate.PrivateKey {
             return [
                 .sha512WithRSAEncryption, .sha384WithRSAEncryption, .sha256WithRSAEncryption, .sha1WithRSAEncryption,
             ]
-        #if canImport(Darwin)
+        #if canImport(Security)
         case .secureEnclaveP256:
             return [.ecdsaWithSHA512, .ecdsaWithSHA384, .ecdsaWithSHA256]
         case .secKey(let key):
@@ -451,6 +490,8 @@ extension Certificate.PrivateKey {
         #endif
         case .ed25519:
             return [.ed25519]
+        case .mldsa(let mldsa):
+            return [mldsa.mldsaAlgorithm.signatureAlgorithm]
         case .custom(let customKey):
             return customKey.supportedSignatureAlgorithms
         }
