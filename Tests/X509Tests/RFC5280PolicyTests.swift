@@ -3681,6 +3681,29 @@ final class RFC5280PolicyTests1: RFC5280PolicyBase {
         )
     }
 
+    func testTrustBoundaryViolationTrailingDotDNSNameExcludedSubtree() async throws {
+        // A leaf dNSName SAN with a trailing dot is the absolute form of the
+        // same name, so it is within the excluded subtree and the chain must be
+        // rejected.
+        try await self.nameconstraintsExcludedSubtrees(
+            excludedSubtrees: [.dnsName("bad.example.com")],
+            subjectAlternativeNames: [.dnsName("bad.example.com.")],
+            match: .otherNameConstraints(match: true),
+            policyFactory: .rfc5280
+        )
+    }
+
+    func testTrustBoundaryViolationTrailingDotURIHostExcludedSubtree() async throws {
+        // The URI variant of the trailing-dot case: the host of the leaf URI SAN
+        // is checked as a DNS name, so the chain must be rejected.
+        try await self.nameconstraintsExcludedSubtrees(
+            excludedSubtrees: [.uniformResourceIdentifier("bad.example.com")],
+            subjectAlternativeNames: [.uniformResourceIdentifier("http://bad.example.com./")],
+            match: .otherNameConstraints(match: true),
+            policyFactory: .rfc5280
+        )
+    }
+
     func testDirectoryNameConstraintsPermittedSubtreesAlwaysFails() async throws {
         // Historically, these tests added permitted subtrees for the intermediate and leaf distinguished names so that
         // those subjects wouldn't be rejected by the directoryName validator (alongside the name under test).

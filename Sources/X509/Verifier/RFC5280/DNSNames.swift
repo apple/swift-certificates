@@ -80,12 +80,17 @@ extension NameConstraintsPolicy {
         }
 
         // Step 1: Turn these to slices.
-        let dnsName = dnsName[...]
+        var dnsName = dnsName[...]
         var constraint = constraint[...]
 
         // Step 2: If the constraint ends in a period, drop it.
         if constraint.last == ASCII_PERIOD {
             constraint = constraint.dropLast()
+        }
+
+        // If the dnsName ends in a period, drop it.
+        if dnsName.last == ASCII_PERIOD {
+            dnsName = dnsName.dropLast()
         }
 
         // Next, we get the reverse DNS labels.
@@ -95,8 +100,7 @@ extension NameConstraintsPolicy {
         // We're going to walk these labels for as long as they match.
         // While we're here, we're going to confirm that none of the labels are
         // empty except, for the constraint, the last one. If they are,
-        // that means that _either_ the domain name is absolute
-        // _or_ there is an empty DNS label. We support neither.
+        // there is an empty DNS label, which we don't support.
         while true {
             let nextDNSNameLabel = reverseDNSNameLabels.next()
             let nextConstraintLabel = reverseConstraintLabels.next()
@@ -115,7 +119,9 @@ extension NameConstraintsPolicy {
                 return .noMatch
             case (.some(let dnsLabel), _) where dnsLabel.count == 0:
                 // Empty DNS label. This is always forbidden.
-                return .noMatch
+                return .cannotProcess(
+                    reason: "DNS name has an empty label: '\(String(decoding: dnsName, as: UTF8.self))'"
+                )
             case (.some, .some(let constraintLabel)) where constraintLabel.count == 0:
                 // We have an empty constraint label. This must be last, so confirm that.
                 guard reverseConstraintLabels.hasMoreLabels else {
