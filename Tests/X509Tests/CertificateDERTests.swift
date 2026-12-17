@@ -924,6 +924,36 @@ final class CertificatePrivateKeyDEREncodedTests: XCTestCase {
         XCTAssertEqual(parsedKey.backing, .ed25519(key))
     }
 
+    func testAttributesAreImplicitlyTagged() throws {
+        // RFC 5208 declares `attributes [0] IMPLICIT Attributes OPTIONAL`, a SET OF carrying tag [0]
+        // directly, so it may hold any number of attributes.
+        let key = Curve25519.Signing.PrivateKey()
+        guard case .constructed(let fields) = try DER.parse(key.derRepresentation as [UInt8]).content else {
+            XCTFail("PKCS#8 is not a SEQUENCE")
+            return
+        }
+        // commonName "ab", standing in for any attribute.
+        let attribute: [UInt8] = [0x30, 0x0B, 0x06, 0x03, 0x55, 0x04, 0x03, 0x31, 0x04, 0x0C, 0x02, 0x61, 0x62]
+
+        for attributes in [[], [attribute], [attribute, attribute]] {
+            var coder = DER.Serializer()
+            try coder.appendConstructedNode(identifier: .sequence) { coder in
+                for field in fields {
+                    coder.serializeRawBytes(field.encodedBytes)
+                }
+                try coder.appendConstructedNode(identifier: .init(tagWithNumber: 0, tagClass: .contextSpecific)) {
+                    coder in
+                    for attribute in attributes {
+                        coder.serializeRawBytes(attribute[...])
+                    }
+                }
+            }
+            let parsedKey = try Certificate.PrivateKey(derBytes: coder.serializedBytes)
+
+            XCTAssertEqual(parsedKey.backing, .ed25519(key), "\(attributes.count) attributes")
+        }
+    }
+
     func testRSA() throws {
         // Unlike other algorithms, RSA's bytes representation is not in PKCS#8 format, so we have
         // to bridge it by first serialising the key as a PKCS#8 PEM document, and then getting

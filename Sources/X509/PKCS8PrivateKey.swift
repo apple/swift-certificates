@@ -70,8 +70,12 @@ struct PKCS8PrivateKey: DERImplicitlyTaggable, Sendable {
             let algorithm = try AlgorithmIdentifier(derEncoded: &nodes)
             let privateKeyBytes = try ASN1OctetString(derEncoded: &nodes)
 
-            // We ignore the attributes
-            _ = try DER.optionalExplicitlyTagged(&nodes, tagNumber: 0, tagClass: .contextSpecific) { _ in }
+            // We ignore the attributes, an implicitly tagged SET OF.
+            _ = try DER.optionalImplicitlyTagged(&nodes, tagNumber: 0, tagClass: .contextSpecific) { node in
+                guard case .constructed = node.content else {
+                    throw ASN1Error.invalidASN1Object(reason: "PKCS#8 attributes must be constructed")
+                }
+            }
 
             return .init(algorithm: algorithm, privateKey: privateKeyBytes)
         }
