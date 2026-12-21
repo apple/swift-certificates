@@ -30,7 +30,7 @@ import SwiftASN1
 /// use cases.
 @preconcurrency
 @available(macOS 10.15, iOS 13, watchOS 6, tvOS 13, macCatalyst 13, visionOS 1.0, *)
-public protocol VerifierPolicy: _X509SendableMetatype {
+public protocol VerifierPolicy: SendableMetatype {
     /// The X.509 extension types that this policy understands and enforces.
     ///
     /// X.509 certificates can have extensions marked as `critical`. These extensions _must_ be understood and enforced by the

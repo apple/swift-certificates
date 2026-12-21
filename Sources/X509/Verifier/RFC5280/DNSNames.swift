@@ -58,26 +58,39 @@ extension NameConstraintsPolicy {
     /// We have a number of other caveats in play, that will be commented within
     /// the body of the function as we go.
     @inlinable
-    static func dnsNameMatchesConstraint(dnsName: String.UTF8View, constraint: String.UTF8View) -> Bool {
+    static func dnsNameMatchesConstraint(
+        dnsName: String.UTF8View,
+        constraint: String.UTF8View
+    ) -> NameConstraintValidationResult {
         // Before any validation: confirm that these are both valid DNS names.
-        guard dnsName.isValidDNSName(isConstraint: false) && constraint.isValidDNSName(isConstraint: true) else {
-            return false
+        guard dnsName.isValidDNSName(isConstraint: false) else {
+            return .cannotProcess(reason: "invalid DNS name: '\(String(decoding: dnsName, as: UTF8.self))'")
+        }
+        guard constraint.isValidDNSName(isConstraint: true) else {
+            return .cannotProcess(
+                reason: "invalid DNS name constraint: '\(String(decoding: constraint, as: UTF8.self))'"
+            )
         }
 
         // Step 0: Zero-length constraints.
         //
         // The empty constraint matches everything.
         if constraint.count == 0 {
-            return true
+            return .match
         }
 
         // Step 1: Turn these to slices.
-        let dnsName = dnsName[...]
+        var dnsName = dnsName[...]
         var constraint = constraint[...]
 
         // Step 2: If the constraint ends in a period, drop it.
         if constraint.last == ASCII_PERIOD {
             constraint = constraint.dropLast()
+        }
+
+        // If the dnsName ends in a period, drop it.
+        if dnsName.last == ASCII_PERIOD {
+            dnsName = dnsName.dropLast()
         }
 
         // Next, we get the reverse DNS labels.
@@ -87,8 +100,7 @@ extension NameConstraintsPolicy {
         // We're going to walk these labels for as long as they match.
         // While we're here, we're going to confirm that none of the labels are
         // empty except, for the constraint, the last one. If they are,
-        // that means that _either_ the domain name is absolute
-        // _or_ there is an empty DNS label. We support neither.
+        // there is an empty DNS label, which we don't support.
         while true {
             let nextDNSNameLabel = reverseDNSNameLabels.next()
             let nextConstraintLabel = reverseConstraintLabels.next()
@@ -96,33 +108,35 @@ extension NameConstraintsPolicy {
             switch (nextDNSNameLabel, nextConstraintLabel) {
             case (.none, .none):
                 // Both sequences are empty, this is a perfect match.
-                return true
+                return .match
             case (.some, .none):
                 // We've run out of constraint labels to match. This is a match!
-                return true
+                return .match
             case (.none, .some):
                 // We've run out of DNS name labels, but there is still
                 // a constraint label! Even if the constraint label is empty
                 // (that is, there was a leading period), we don't match.
-                return false
+                return .noMatch
             case (.some(let dnsLabel), _) where dnsLabel.count == 0:
                 // Empty DNS label. This is always forbidden.
-                return false
+                return .cannotProcess(
+                    reason: "DNS name has an empty label: '\(String(decoding: dnsName, as: UTF8.self))'"
+                )
             case (.some, .some(let constraintLabel)) where constraintLabel.count == 0:
                 // We have an empty constraint label. This must be last, so confirm that.
                 guard reverseConstraintLabels.hasMoreLabels else {
                     // The period matches everything else, so we're good to go.
-                    return true
+                    return .match
                 }
                 // This label is empty, and not last, which is unacceptable.
-                return false
+                return .noMatch
             case (.some(let dnsLabel), .some(let constraintLabel))
             where dnsLabel.caseInsensitiveASCIIMatch(constraintLabel):
                 // The two labels match, continue.
                 continue
             case (.some, .some):
                 // Two labels don't match!
-                return false
+                return .noMatch
             }
         }
     }
@@ -141,6 +155,11 @@ extension String.UTF8View {
 
         // First check: reject long domains. Anything more than 253 bytes is no good.
         if bytes.count > 253 {
+            return false
+        }
+
+        // RFC 1034 syntax does not allow empty strings for DNS names.
+        if !isConstraint, bytes.count == 0 {
             return false
         }
 
@@ -220,7 +239,6 @@ extension String.UTF8View {
 
         // We're good!
         return true
-
     }
 }
 

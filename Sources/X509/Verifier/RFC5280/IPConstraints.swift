@@ -25,17 +25,19 @@ extension NameConstraintsPolicy {
     /// Additionally, RFC 5280 requires that the constraint be equivalent to a subnet defined using CIDR notation.
     /// This implies that we do not tolerate arbitrary masks.
     @inlinable
-    static func ipAddressMatchesConstraint(ipAddress: ASN1OctetString, constraint: ASN1OctetString) -> Bool {
+    static func ipAddressMatchesConstraint(
+        ipAddress: ASN1OctetString,
+        constraint: ASN1OctetString
+    ) -> NameConstraintValidationResult {
         switch (ipAddress.bytes.count, constraint.bytes.count) {
-        case (4, 8):
-            // IPv4
+        case (4, 8), (16, 32):
+            // IPv4 or IPv6
             return addressIsInSubnet(address: ipAddress.bytes, subnet: constraint.bytes)
-        case (16, 32):
-            // IPv6
-            return addressIsInSubnet(address: ipAddress.bytes, subnet: constraint.bytes)
+        case (4, 32), (16, 8):
+            // An IPv4 address is never within an IPv6 subnet, and vice versa.
+            return .noMatch
         default:
-            // No match or an invalid format.
-            return false
+            return .cannotProcess(reason: "invalid length of IP address or constraint")
         }
     }
 }
@@ -43,13 +45,11 @@ extension NameConstraintsPolicy {
 extension ArraySlice<UInt8> {
     @inlinable
     var isValidCIDRMask: Bool {
-        // Quick check: is the first byte zero? If it is, we can skip the rest: it matches nothing,
-        // either by way of being invalid or by being all zeros.
-        if self.first == 0 {
-            return false
-        }
-
-        // A valid CIDR mask is a sequence of leading 1s, followed by a sequence of 0s.
+        // A valid CIDR mask is a sequence of leading 1s, followed by a sequence of 0s. That
+        // includes the all-zeros mask, the /0 prefix, which covers the whole address space:
+        // the CA/Browser Forum Baseline Requirements express "must not issue for IP
+        // addresses" as excludedSubtrees of 0.0.0.0/0 and ::/0.
+        //
         // Look for the first index that isn't all 1s.
         guard let firstInterestingIndex = self.firstIndex(where: { $0 != 0xff }) else {
             // Huh, the mask is all 1s. Fine.
@@ -78,22 +78,22 @@ extension ArraySlice<UInt8> {
 }
 
 @inlinable
-func addressIsInSubnet(address: ArraySlice<UInt8>, subnet: ArraySlice<UInt8>) -> Bool {
+func addressIsInSubnet(address: ArraySlice<UInt8>, subnet: ArraySlice<UInt8>) -> NameConstraintValidationResult {
     assert(subnet.count == (address.count * 2))
 
     let base = subnet.prefix(subnet.count / 2)
     let mask = subnet.suffix(subnet.count / 2)
 
     guard mask.isValidCIDRMask else {
-        return false
+        return .cannotProcess(reason: "invalid IP constraint CIDR mask")
     }
 
     for offset in 0..<address.count {
         let maskByte = mask[offset: offset]
         if (address[offset: offset] & maskByte) != (base[offset: offset] & maskByte) {
-            return false
+            return .noMatch
         }
     }
 
-    return true
+    return .match
 }

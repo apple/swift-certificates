@@ -14,7 +14,7 @@
 
 import SwiftASN1
 import Crypto
-import _CryptoExtras
+import CryptoExtras
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #else
@@ -50,22 +50,33 @@ extension Certificate {
         public init(signatureAlgorithm: SignatureAlgorithm, signatureBytes: ASN1BitString) throws {
             switch signatureAlgorithm {
             case .ecdsaWithSHA256, .ecdsaWithSHA384, .ecdsaWithSHA512:
-                let signature = try ECDSASignature(derEncoded: signatureBytes.bytes)
+                let signature = try ECDSASignature(derEncoded: Self.octetAlignedBytes(signatureBytes))
                 self.backing = .ecdsa(signature)
             case .sha1WithRSAEncryption, .sha256WithRSAEncryption, .sha384WithRSAEncryption, .sha512WithRSAEncryption:
-                let signature = _RSA.Signing.RSASignature(rawRepresentation: signatureBytes.bytes)
+                let signature = _RSA.Signing.RSASignature(rawRepresentation: try Self.octetAlignedBytes(signatureBytes))
                 self.backing = .rsa(signature)
             case .ed25519:
-                guard signatureBytes.paddingBits == 0 else {
-                    throw CertificateError.invalidSignatureForCertificate(
-                        reason: "No padding bits are allowed on Ed25519 signatures"
-                    )
-                }
-                let signature = Data(signatureBytes.bytes)
+                let signature = Data(try Self.octetAlignedBytes(signatureBytes))
                 self.backing = .ed25519(signature)
+            case .mldsa65, .mldsa87:
+                self.backing = .mldsa(Data(try Self.octetAlignedBytes(signatureBytes)))
             default:
                 throw CertificateError.unsupportedSignatureAlgorithm(reason: "\(signatureAlgorithm)")
             }
+        }
+
+        /// Returns the bytes of a signature BIT STRING, rejecting it if it has any padding bits.
+        ///
+        /// All signature algorithms we support produce octet-aligned signatures, so padding bits are
+        /// never valid. Accepting them would allow multiple distinct encodings of the same signature.
+        @inlinable
+        static func octetAlignedBytes(_ signatureBytes: ASN1BitString) throws -> ArraySlice<UInt8> {
+            guard signatureBytes.paddingBits == 0 else {
+                throw CertificateError.invalidSignatureForCertificate(
+                    reason: "Signature BIT STRING must not contain padding bits, found \(signatureBytes.paddingBits)"
+                )
+            }
+            return signatureBytes.bytes
         }
     }
 }
@@ -86,6 +97,8 @@ extension Certificate.Signature: CustomStringConvertible {
             return "RSA"
         case .ed25519:
             return "Ed25519"
+        case .mldsa:
+            return "ML-DSA"
         }
     }
 }
@@ -95,8 +108,9 @@ extension Certificate.Signature {
     @usableFromInline
     enum BackingSignature: Hashable, Sendable {
         case ecdsa(ECDSASignature)
-        case rsa(_CryptoExtras._RSA.Signing.RSASignature)
+        case rsa(CryptoExtras._RSA.Signing.RSASignature)
         case ed25519(Data)
+        case mldsa(Data)
 
         @inlinable
         static func == (lhs: BackingSignature, rhs: BackingSignature) -> Bool {
@@ -106,6 +120,8 @@ extension Certificate.Signature {
             case (.rsa(let l), .rsa(let r)):
                 return l.rawRepresentation == r.rawRepresentation
             case (.ed25519(let l), .ed25519(let r)):
+                return l == r
+            case (.mldsa(let l), .mldsa(let r)):
                 return l == r
             default:
                 return false
@@ -123,6 +139,9 @@ extension Certificate.Signature {
                 hasher.combine(digest.rawRepresentation)
             case .ed25519(let sig):
                 hasher.combine(2)
+                hasher.combine(sig)
+            case .mldsa(let sig):
+                hasher.combine(3)
                 hasher.combine(sig)
             }
         }
@@ -143,6 +162,8 @@ extension Certificate.Signature {
             return .init(data)
         case let .rsa(signature):
             return .init(signature.rawRepresentation)
+        case let .mldsa(data):
+            return .init(data)
         }
     }
 }
@@ -167,6 +188,8 @@ extension ASN1OctetString {
         case .rsa(let sig):
             self = ASN1OctetString(contentBytes: ArraySlice(sig.rawRepresentation))
         case .ed25519(let sig):
+            self = ASN1OctetString(contentBytes: ArraySlice(sig))
+        case .mldsa(let sig):
             self = ASN1OctetString(contentBytes: ArraySlice(sig))
         }
     }
@@ -440,7 +463,7 @@ extension P256.Signing.PrivateKey {
     }
 }
 
-#if canImport(Darwin)
+#if canImport(Security)
 @available(macOS 10.15, iOS 13, watchOS 6, tvOS 13, macCatalyst 13, visionOS 1.0, *)
 extension SecureEnclave.P256.Signing.PrivateKey {
     @inlinable

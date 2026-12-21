@@ -21,15 +21,12 @@ import Foundation
 import WinSDK
 #elseif canImport(Glibc)
 import Glibc
-import CoreFoundation
 #elseif canImport(Musl)
 import Musl
-import CoreFoundation
 #elseif canImport(Darwin)
 import Darwin
 #elseif canImport(Android)
 import Android
-import CoreFoundation
 #endif
 
 @available(macOS 10.15, iOS 13, watchOS 6, tvOS 13, macCatalyst 13, visionOS 1.0, *)
@@ -55,21 +52,22 @@ extension NameConstraintsPolicy {
     ///    component in which the host name is specified as an IP address), then
     ///    the application MUST reject the certificate.
     @inlinable
-    static func uriNameMatchesConstraint(uriName: String, constraint: String) -> Bool {
-        // If we can't parse the URL, the constraint is definitely not satisfied.
+    static func uriNameMatchesConstraint(uriName: String, constraint: String) -> NameConstraintValidationResult {
+        // If we can't parse the URL, we can't evaluate the constraint.
         // If there is no authority component then the last rule above applies.
         guard let parsed = URL(string: uriName), let host = parsed.host else {
-            return false
+            return .cannotProcess(reason: "URI is not parseable or has no host: \(uriName)")
         }
 
         if host.isIPAddress {
-            // IP addresses are forbidden if there is a constraint.
-            return false
+            // IP addresses are forbidden if there is a constraint. The last rule above requires
+            // rejecting the certificate, which `.cannotProcess` does for both permitted and
+            // excluded subtrees.
+            return .cannotProcess(reason: "IP addresses are forbidden if there is a constraint")
         }
 
         // From this point, we can do regular domain matching.
         return Self.dnsNameMatchesConstraint(dnsName: host.utf8, constraint: constraint.utf8)
-
     }
 }
 

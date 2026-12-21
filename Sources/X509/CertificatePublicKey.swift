@@ -14,7 +14,7 @@
 
 import SwiftASN1
 @preconcurrency import Crypto
-import _CryptoExtras
+import CryptoExtras
 #if canImport(FoundationEssentials)
 import FoundationEssentials
 #else
@@ -54,6 +54,12 @@ extension Certificate {
             case .ed25519:
                 let key = try Curve25519.Signing.PublicKey(rawRepresentation: spki.key.bytes)
                 self.backing = .ed25519(key)
+            case .mldsa65:
+                let key = try MLDSAAlgorithm.mldsa65.publicKey(rawRepresentation: spki.key.bytes)
+                self.backing = .mldsa(key)
+            case .mldsa87:
+                let key = try MLDSAAlgorithm.mldsa87.publicKey(rawRepresentation: spki.key.bytes)
+                self.backing = .mldsa(key)
             default:
                 throw CertificateError.unsupportedPublicKeyAlgorithm(reason: "\(spki.algorithmIdentifier)")
             }
@@ -97,6 +103,22 @@ extension Certificate {
         @inlinable
         public init(_ ed25519: Curve25519.Signing.PublicKey) {
             self.backing = .ed25519(ed25519)
+        }
+
+        /// Construct a public key wrapping an ML-DSA-65 public key.
+        /// - Parameter mldsa65: The ML-DSA-65 public key to wrap.
+        @available(macOS 26, iOS 26, watchOS 26, tvOS 26, macCatalyst 26, visionOS 26, *)
+        @inlinable
+        public init(_ mldsa65: MLDSA65.PublicKey) {
+            self.backing = .mldsa(mldsa65)
+        }
+
+        /// Construct a public key wrapping an ML-DSA-87 public key.
+        /// - Parameter mldsa87: The ML-DSA-87 public key to wrap.
+        @available(macOS 26, iOS 26, watchOS 26, tvOS 26, macCatalyst 26, visionOS 26, *)
+        @inlinable
+        public init(_ mldsa87: MLDSA87.PublicKey) {
+            self.backing = .mldsa(mldsa87)
         }
     }
 }
@@ -154,6 +176,8 @@ extension Certificate.PublicKey {
             return rsa.isValidSignature(signature, for: bytes, signatureAlgorithm: signatureAlgorithm)
         case .ed25519(let ed25519):
             return ed25519.isValidSignature(signature, for: bytes, signatureAlgorithm: signatureAlgorithm)
+        case .mldsa(let mldsa):
+            return mldsa.isValidSignature(signature, for: bytes, signatureAlgorithm: signatureAlgorithm)
         }
     }
 
@@ -185,6 +209,8 @@ extension Certificate.PublicKey {
             return rsa.isValidSignature(signature, for: bytes, signatureAlgorithm: signatureAlgorithm)
         case .ed25519(let ed25519):
             return ed25519.isValidSignature(signature, for: bytes, signatureAlgorithm: signatureAlgorithm)
+        case .mldsa(let mldsa):
+            return mldsa.isValidSignature(signature, for: bytes, signatureAlgorithm: signatureAlgorithm)
         }
     }
 }
@@ -209,6 +235,8 @@ extension Certificate.PublicKey: CustomStringConvertible {
             return "RSA\(publicKey.keySizeInBits).PublicKey"
         case .ed25519:
             return "Ed25519.PublicKey"
+        case .mldsa(let mldsa):
+            return "\(mldsa.mldsaAlgorithm.keyTypeName).PublicKey"
         }
     }
 }
@@ -220,8 +248,9 @@ extension Certificate.PublicKey {
         case p256(Crypto.P256.Signing.PublicKey)
         case p384(Crypto.P384.Signing.PublicKey)
         case p521(Crypto.P521.Signing.PublicKey)
-        case rsa(_CryptoExtras._RSA.Signing.PublicKey)
+        case rsa(CryptoExtras._RSA.Signing.PublicKey)
         case ed25519(Curve25519.Signing.PublicKey)
+        case mldsa(any MLDSAPublicKeyImplementation)
 
         @inlinable
         static func == (lhs: BackingPublicKey, rhs: BackingPublicKey) -> Bool {
@@ -236,6 +265,9 @@ extension Certificate.PublicKey {
                 return l.derRepresentation == r.derRepresentation
             case (.ed25519(let l), .ed25519(let r)):
                 return l.rawRepresentation == r.rawRepresentation
+            case (.mldsa(let l), .mldsa(let r)):
+                return l.mldsaAlgorithm == r.mldsaAlgorithm
+                    && l.rawRepresentation == r.rawRepresentation
             default:
                 return false
             }
@@ -259,6 +291,10 @@ extension Certificate.PublicKey {
             case .ed25519(let digest):
                 hasher.combine(4)
                 hasher.combine(digest.rawRepresentation)
+            case .mldsa(let mldsa):
+                hasher.combine(5)
+                hasher.combine(mldsa.mldsaAlgorithm)
+                hasher.combine(mldsa.rawRepresentation)
             }
         }
     }
@@ -287,6 +323,9 @@ extension SubjectPublicKeyInfo {
         case .ed25519(let ed25519):
             algorithmIdentifier = .ed25519
             key = .init(bytes: ArraySlice(ed25519.rawRepresentation))
+        case .mldsa(let mldsa):
+            algorithmIdentifier = mldsa.mldsaAlgorithm.algorithmIdentifier
+            key = .init(bytes: ArraySlice(mldsa.rawRepresentation))
         }
 
         self.algorithmIdentifier = algorithmIdentifier
@@ -379,6 +418,38 @@ extension Curve25519.Signing.PublicKey {
     ///     - key: The key to unwrap.
     public init?(_ key: Certificate.PublicKey) {
         guard case .ed25519(let inner) = key.backing else {
+            return nil
+        }
+        self = inner
+    }
+}
+
+@available(macOS 26, iOS 26, watchOS 26, tvOS 26, macCatalyst 26, visionOS 26, *)
+extension MLDSA65.PublicKey {
+    /// Create an ML-DSA-65 Public Key from a given ``Certificate/PublicKey-swift.struct``.
+    ///
+    /// Fails if the key is not an ML-DSA-65 key.
+    ///
+    /// - Parameters:
+    ///     - key: The key to unwrap.
+    public init?(_ key: Certificate.PublicKey) {
+        guard case .mldsa(let inner) = key.backing, let inner = inner as? Self else {
+            return nil
+        }
+        self = inner
+    }
+}
+
+@available(macOS 26, iOS 26, watchOS 26, tvOS 26, macCatalyst 26, visionOS 26, *)
+extension MLDSA87.PublicKey {
+    /// Create an ML-DSA-87 Public Key from a given ``Certificate/PublicKey-swift.struct``.
+    ///
+    /// Fails if the key is not an ML-DSA-87 key.
+    ///
+    /// - Parameters:
+    ///     - key: The key to unwrap.
+    public init?(_ key: Certificate.PublicKey) {
+        guard case .mldsa(let inner) = key.backing, let inner = inner as? Self else {
             return nil
         }
         self = inner

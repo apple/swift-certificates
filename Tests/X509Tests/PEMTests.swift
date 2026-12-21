@@ -16,7 +16,7 @@ import XCTest
 
 import SwiftASN1
 import Crypto
-import _CryptoExtras
+import CryptoExtras
 @testable import X509
 
 private protocol Key {
@@ -50,7 +50,7 @@ extension Crypto.P521.Signing.PrivateKey: Key {
     var wrapped: Certificate.PrivateKey { .init(self) }
 }
 @available(macOS 11.0, iOS 14, tvOS 14, watchOS 7, macCatalyst 14, visionOS 1.0, *)
-extension _CryptoExtras._RSA.Signing.PrivateKey: Key {
+extension CryptoExtras._RSA.Signing.PrivateKey: Key {
     var wrapped: Certificate.PrivateKey { .init(self) }
 }
 
@@ -68,7 +68,7 @@ extension Crypto.P384.Signing.PublicKey: Key {
 extension Crypto.P521.Signing.PublicKey: Key {
     var wrapped: Certificate.PublicKey { .init(self) }
 }
-extension _CryptoExtras._RSA.Signing.PublicKey: Key {
+extension CryptoExtras._RSA.Signing.PublicKey: Key {
     var wrapped: Certificate.PublicKey { .init(self) }
 }
 
