@@ -18,6 +18,15 @@ import Foundation
 #endif
 import SwiftASN1
 
+@usableFromInline
+enum NameConstraintValidationResult: Sendable {
+    case match
+    case noMatch
+    /// The matcher cannot evaluate this name against this constraint.
+    /// Either side may be malformed.
+    case cannotProcess(reason: String)
+}
+
 /// A sub-policy of the ``RFC5280Policy`` that polices the nameConstraints extension.
 @usableFromInline
 @available(macOS 10.15, iOS 13, watchOS 6, tvOS 13, macCatalyst 13, visionOS 1.0, *)
@@ -122,24 +131,45 @@ struct NameConstraintsPolicy: VerifierPolicy, Sendable {
                 // validation requires the full RFC 5280 comparison algorithm which we currently do not implement.
                 return .failsToMeetPolicy(reason: "RFC5280Policy: directoryName name constraints are not supported.")
             case (.dnsName(let constraint), .dnsName(let presentedName)):
-                if dnsNameMatchesConstraint(dnsName: presentedName.utf8, constraint: constraint.utf8) {
+                switch dnsNameMatchesConstraint(dnsName: presentedName.utf8, constraint: constraint.utf8) {
+                case .match:
                     return .failsToMeetPolicy(
                         reason:
                             "RFC5280Policy: dnsName \(presentedName) is excluded by \(excludedSubtree) in name constraints"
                     )
+                case .noMatch:
+                    continue
+                case .cannotProcess(let reason):
+                    return .failsToMeetPolicy(
+                        reason: "RFC5280Policy: cannot process dnsName constraint: \(reason)"
+                    )
                 }
             case (.ipAddress(let constraint), .ipAddress(let presentedName)):
-                if ipAddressMatchesConstraint(ipAddress: presentedName, constraint: constraint) {
+                switch ipAddressMatchesConstraint(ipAddress: presentedName, constraint: constraint) {
+                case .match:
                     return .failsToMeetPolicy(
                         reason:
                             "RFC5280Policy: ipAddress \(presentedName) is excluded by \(excludedSubtree) in name constraints"
                     )
+                case .noMatch:
+                    continue
+                case .cannotProcess(let reason):
+                    return .failsToMeetPolicy(
+                        reason: "RFC5280Policy: cannot process ipAddress constraint: \(reason)"
+                    )
                 }
             case (.uniformResourceIdentifier(let constraint), .uniformResourceIdentifier(let presentedName)):
-                if uriNameMatchesConstraint(uriName: presentedName, constraint: constraint) {
+                switch uriNameMatchesConstraint(uriName: presentedName, constraint: constraint) {
+                case .match:
                     return .failsToMeetPolicy(
                         reason:
                             "RFC5280Policy: URI \(presentedName) is excluded by \(excludedSubtree) in name constraints"
+                    )
+                case .noMatch:
+                    continue
+                case .cannotProcess(let reason):
+                    return .failsToMeetPolicy(
+                        reason: "RFC5280Policy: cannot process uniformResourceIdentifier constraint: \(reason)"
                     )
                 }
             case (.directoryName, _), (.dnsName, _), (.ipAddress, _), (.uniformResourceIdentifier, _):
@@ -178,23 +208,44 @@ struct NameConstraintsPolicy: VerifierPolicy, Sendable {
             case (.dnsName(let constraint), .dnsName(let presentedName)):
                 evaluatedAtLeastOneConstraint = true
 
-                if dnsNameMatchesConstraint(dnsName: presentedName.utf8, constraint: constraint.utf8) {
+                switch dnsNameMatchesConstraint(dnsName: presentedName.utf8, constraint: constraint.utf8) {
+                case .match:
                     // This is a match, we're good.
                     return .meetsPolicy
+                case .noMatch:
+                    continue
+                case .cannotProcess(let reason):
+                    return .failsToMeetPolicy(
+                        reason: "RFC5280Policy: cannot process dnsName constraint: \(reason)"
+                    )
                 }
             case (.ipAddress(let constraint), .ipAddress(let presentedName)):
                 evaluatedAtLeastOneConstraint = true
 
-                if ipAddressMatchesConstraint(ipAddress: presentedName, constraint: constraint) {
+                switch ipAddressMatchesConstraint(ipAddress: presentedName, constraint: constraint) {
+                case .match:
                     // This is a match, we're good.
                     return .meetsPolicy
+                case .noMatch:
+                    continue
+                case .cannotProcess(let reason):
+                    return .failsToMeetPolicy(
+                        reason: "RFC5280Policy: cannot process ipAddress constraint: \(reason)"
+                    )
                 }
             case (.uniformResourceIdentifier(let constraint), .uniformResourceIdentifier(let presentedName)):
                 evaluatedAtLeastOneConstraint = true
 
-                if uriNameMatchesConstraint(uriName: presentedName, constraint: constraint) {
+                switch uriNameMatchesConstraint(uriName: presentedName, constraint: constraint) {
+                case .match:
                     // This is a match, we're good.
                     return .meetsPolicy
+                case .noMatch:
+                    continue
+                case .cannotProcess(let reason):
+                    return .failsToMeetPolicy(
+                        reason: "RFC5280Policy: cannot process uniformResourceIdentifier constraint: \(reason)"
+                    )
                 }
             case (.directoryName, _), (.dnsName, _), (.ipAddress, _), (.uniformResourceIdentifier, _):
                 // We support these, but the current name isn't of that type. This means we didn't evaluate

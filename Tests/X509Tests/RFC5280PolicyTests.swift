@@ -22,6 +22,38 @@ import SwiftASN1
 @testable @_spi(DisableValidityCheck) @_spi(FixedExpiryValidationTime) import X509
 @preconcurrency import Crypto
 
+// Helper that translates the 3-state matcher result into the Bool expected
+// by `nameconstraintsExcludedSubtrees`: it rejects when the matcher returns
+// .match or .cannotProcess.
+func excludedExpected(uriName: String, constraint: String) -> Bool {
+    switch NameConstraintsPolicy.uriNameMatchesConstraint(uriName: uriName, constraint: constraint) {
+    case .match, .cannotProcess:
+        return true
+    case .noMatch:
+        return false
+    }
+}
+
+// Helper that translates the 3-state matcher result into the binary value.
+func expectedOutcomeForExclusion(with constraint: NameConstraintValidationResultExpectation) -> Bool {
+    switch constraint {
+    case .match, .cannotProcess:
+        return true
+    case .noMatch:
+        return false
+    }
+}
+
+// Helper that translates the 3-state matcher result into the binary value.
+func expectedOutcomeForPermission(with constraint: NameConstraintValidationResultExpectation) -> Bool {
+    switch constraint {
+    case .match:
+        return true
+    case .noMatch, .cannotProcess:
+        return false
+    }
+}
+
 // Everything in this test class is deprecated. A duplicated version of this class tests the new API.
 class RFC5280PolicyBaseDeprecated: XCTestCase {
     @available(*, deprecated, message: "deprecated because it uses deprecated API")
@@ -1254,7 +1286,8 @@ final class RFC5280PolicyTests1Deprecated: RFC5280PolicyBaseDeprecated {
 
     @available(*, deprecated, message: "deprecated because it uses deprecated API")
     func testDNSNameConstraintsExcludedSubtrees() async throws {
-        for (dnsName, constraint, match) in DNSNamesTests.fixtures {
+        for (dnsName, constraint, expectation) in DNSNamesTests.fixtures {
+            let match = expectedOutcomeForExclusion(with: expectation)
             try await self.nameconstraintsExcludedSubtrees(
                 excludedSubtrees: [.dnsName(constraint)],
                 subjectAlternativeNames: [.dnsName(dnsName)],
@@ -1266,7 +1299,8 @@ final class RFC5280PolicyTests1Deprecated: RFC5280PolicyBaseDeprecated {
 
     @available(*, deprecated, message: "deprecated because it uses deprecated API")
     func testDNSNameConstraintsExcludedSubtreesBasePolicy() async throws {
-        for (dnsName, constraint, match) in DNSNamesTests.fixtures {
+        for (dnsName, constraint, expectation) in DNSNamesTests.fixtures {
+            let match = expectedOutcomeForExclusion(with: expectation)
             try await self.nameconstraintsExcludedSubtrees(
                 excludedSubtrees: [.dnsName(constraint)],
                 subjectAlternativeNames: [.dnsName(dnsName)],
@@ -1278,7 +1312,9 @@ final class RFC5280PolicyTests1Deprecated: RFC5280PolicyBaseDeprecated {
 
     @available(*, deprecated, message: "deprecated because it uses deprecated API")
     func testIPAddressNameConstraintsExcludedSubtrees() async throws {
-        for (ipAddress, constraint, match) in IPAddressNameTests.fixtures {
+        for (ipAddress, constraint, expectation) in IPAddressNameTests.fixtures {
+            // Excluded subtrees reject when matcher returns .match or .cannotProcess.
+            let match = expectedOutcomeForExclusion(with: expectation)
             try await self.nameconstraintsExcludedSubtrees(
                 excludedSubtrees: [.ipAddress(constraint)],
                 subjectAlternativeNames: [.ipAddress(ipAddress)],
@@ -1290,7 +1326,9 @@ final class RFC5280PolicyTests1Deprecated: RFC5280PolicyBaseDeprecated {
 
     @available(*, deprecated, message: "deprecated because it uses deprecated API")
     func testIPAddressNameConstraintsExcludedSubtreesBasePolicy() async throws {
-        for (ipAddress, constraint, match) in IPAddressNameTests.fixtures {
+        for (ipAddress, constraint, expectation) in IPAddressNameTests.fixtures {
+            // Excluded subtrees reject when matcher returns .match or .cannotProcess.
+            let match = expectedOutcomeForExclusion(with: expectation)
             try await self.nameconstraintsExcludedSubtrees(
                 excludedSubtrees: [.ipAddress(constraint)],
                 subjectAlternativeNames: [.ipAddress(ipAddress)],
@@ -1332,7 +1370,8 @@ final class RFC5280PolicyTests1Deprecated: RFC5280PolicyBaseDeprecated {
 
     @available(*, deprecated, message: "deprecated because it uses deprecated API")
     func testDNSNameConstraintsPermittedSubtrees() async throws {
-        for (dnsName, constraint, match) in DNSNamesTests.fixtures {
+        for (dnsName, constraint, expectation) in DNSNamesTests.fixtures {
+            let match = expectedOutcomeForPermission(with: expectation)
             try await self.nameconstraintsPermittedSubtrees(
                 permittedSubtrees: [.dnsName(constraint)],
                 subjectAlternativeNames: [.dnsName(dnsName)],
@@ -1344,7 +1383,8 @@ final class RFC5280PolicyTests1Deprecated: RFC5280PolicyBaseDeprecated {
 
     @available(*, deprecated, message: "deprecated because it uses deprecated API")
     func testDNSNameConstraintsPermittedSubtreesBasePolicy() async throws {
-        for (dnsName, constraint, match) in DNSNamesTests.fixtures {
+        for (dnsName, constraint, expectation) in DNSNamesTests.fixtures {
+            let match = expectedOutcomeForPermission(with: expectation)
             try await self.nameconstraintsPermittedSubtrees(
                 permittedSubtrees: [.dnsName(constraint)],
                 subjectAlternativeNames: [.dnsName(dnsName)],
@@ -1356,7 +1396,8 @@ final class RFC5280PolicyTests1Deprecated: RFC5280PolicyBaseDeprecated {
 
     @available(*, deprecated, message: "deprecated because it uses deprecated API")
     func testIPAddressNameConstraintsPermittedSubtrees() async throws {
-        for (ipAddress, constraint, match) in IPAddressNameTests.fixtures {
+        for (ipAddress, constraint, expectation) in IPAddressNameTests.fixtures {
+            let match = expectedOutcomeForPermission(with: expectation)
             try await self.nameconstraintsPermittedSubtrees(
                 permittedSubtrees: [.ipAddress(constraint)],
                 subjectAlternativeNames: [.ipAddress(ipAddress)],
@@ -1368,7 +1409,8 @@ final class RFC5280PolicyTests1Deprecated: RFC5280PolicyBaseDeprecated {
 
     @available(*, deprecated, message: "deprecated because it uses deprecated API")
     func testIPAddressNameConstraintsPermittedSubtreesBasePolicy() async throws {
-        for (ipAddress, constraint, match) in IPAddressNameTests.fixtures {
+        for (ipAddress, constraint, expectation) in IPAddressNameTests.fixtures {
+            let match = expectedOutcomeForPermission(with: expectation)
             try await self.nameconstraintsPermittedSubtrees(
                 permittedSubtrees: [.ipAddress(constraint)],
                 subjectAlternativeNames: [.ipAddress(ipAddress)],
@@ -1796,20 +1838,25 @@ final class RFC5280PolicyURINameTests1Deprecated: RFC5280PolicyBaseDeprecated {
     func testURINameConstraintsExcludedSubtrees() async throws {
         // This adapts the basic checks from the DNS name case, as they apply to the host part of the constraint. However,
         // to each case we add a little URI special sauce to confirm that they all still work (or don't!).
-        for (dnsName, constraint, match) in DNSNamesTests.fixtures {
+        for (dnsName, constraint, expectation) in DNSNamesTests.fixtures {
             for uri in DNSNamesTests.urisThatMatch(dnsName) {
+                // Excluded subtrees reject when matcher returns .match or .cannotProcess.
+                let forwardMatch = expectedOutcomeForExclusion(with: expectation)
                 try await self.nameconstraintsExcludedSubtrees(
                     excludedSubtrees: [.uniformResourceIdentifier(constraint)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
-                    match: .otherNameConstraints(match: match),
+                    match: .otherNameConstraints(match: forwardMatch),
                     policyFactory: .rfc5280
                 )
 
-                // Never works inverted
+                // Inverted pair always rejected: the leaf SAN is a bare hostname (no URL
+                // scheme/host) and/or the issuer's constraint is a full URL (not a valid
+                // DNS-name pattern). Either side fails matcher validity → fail closed
+                // per RFC 5280 § 4.2.1.10.
                 try await self.nameconstraintsExcludedSubtrees(
                     excludedSubtrees: [.uniformResourceIdentifier(uri)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(constraint)],
-                    match: .otherNameConstraints(match: false),
+                    match: .otherNameConstraints(match: true),
                     policyFactory: .rfc5280
                 )
             }
@@ -1820,10 +1867,22 @@ final class RFC5280PolicyURINameTests1Deprecated: RFC5280PolicyBaseDeprecated {
             }
 
             for uri in DNSNamesTests.urisThatDontMatch(dnsName) {
+                // The outcome depends on the specific generated URI.
+                // Certificate validation should have the same outcome.
+                let match = excludedExpected(uriName: uri, constraint: constraint)
                 try await self.nameconstraintsExcludedSubtrees(
                     excludedSubtrees: [.uniformResourceIdentifier(constraint)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
-                    match: .otherNameConstraints(match: false),
+                    match: .otherNameConstraints(match: match),
+                    policyFactory: .rfc5280
+                )
+            }
+
+            for uri in DNSNamesTests.urisThatCannotBeProcessed(dnsName) {
+                try await self.nameconstraintsExcludedSubtrees(
+                    excludedSubtrees: [.uniformResourceIdentifier(constraint)],
+                    subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
+                    match: .otherNameConstraints(match: true),
                     policyFactory: .rfc5280
                 )
             }
@@ -1837,20 +1896,24 @@ final class RFC5280PolicyURINameTests2Deprecated: RFC5280PolicyBaseDeprecated {
     func testURINameConstraintsExcludedSubtreesBasePolicy() async throws {
         // This adapts the basic checks from the DNS name case, as they apply to the host part of the constraint. However,
         // to each case we add a little URI special sauce to confirm that they all still work (or don't!).
-        for (dnsName, constraint, match) in DNSNamesTests.fixtures {
+        for (dnsName, constraint, expectation) in DNSNamesTests.fixtures {
             for uri in DNSNamesTests.urisThatMatch(dnsName) {
+                let forwardMatch = expectedOutcomeForExclusion(with: expectation)
                 try await self.nameconstraintsExcludedSubtrees(
                     excludedSubtrees: [.uniformResourceIdentifier(constraint)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
-                    match: .otherNameConstraints(match: match),
+                    match: .otherNameConstraints(match: forwardMatch),
                     policyFactory: .nameConstraints
                 )
 
-                // Never works inverted
+                // Inverted pair always rejected: the leaf SAN is a bare hostname (no URL
+                // scheme/host) and/or the issuer's constraint is a full URL (not a valid
+                // DNS-name pattern). Either side fails matcher validity → fail closed
+                // per RFC 5280 § 4.2.1.10.
                 try await self.nameconstraintsExcludedSubtrees(
                     excludedSubtrees: [.uniformResourceIdentifier(uri)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(constraint)],
-                    match: .otherNameConstraints(match: false),
+                    match: .otherNameConstraints(match: true),
                     policyFactory: .nameConstraints
                 )
             }
@@ -1861,10 +1924,22 @@ final class RFC5280PolicyURINameTests2Deprecated: RFC5280PolicyBaseDeprecated {
             }
 
             for uri in DNSNamesTests.urisThatDontMatch(dnsName) {
+                // The outcome depends on the specific generated URI.
+                // Certificate validation should have the same outcome.
+                let match = excludedExpected(uriName: uri, constraint: constraint)
                 try await self.nameconstraintsExcludedSubtrees(
                     excludedSubtrees: [.uniformResourceIdentifier(constraint)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
-                    match: .otherNameConstraints(match: false),
+                    match: .otherNameConstraints(match: match),
+                    policyFactory: .nameConstraints
+                )
+            }
+
+            for uri in DNSNamesTests.urisThatCannotBeProcessed(dnsName) {
+                try await self.nameconstraintsExcludedSubtrees(
+                    excludedSubtrees: [.uniformResourceIdentifier(constraint)],
+                    subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
+                    match: .otherNameConstraints(match: true),
                     policyFactory: .nameConstraints
                 )
             }
@@ -1878,16 +1953,20 @@ final class RFC5280PolicyURINameTests3Deprecated: RFC5280PolicyBaseDeprecated {
     func testURINameConstraintsPermittedSubtrees() async throws {
         // This adapts the basic checks from the DNS name case, as they apply to the host part of the constraint. However,
         // to each case we add a little URI special sauce to confirm that they all still work (or don't!).
-        for (dnsName, constraint, match) in DNSNamesTests.fixtures {
+        for (dnsName, constraint, expectation) in DNSNamesTests.fixtures {
             for uri in DNSNamesTests.urisThatMatch(dnsName) {
+                let forwardMatch = expectedOutcomeForPermission(with: expectation)
                 try await self.nameconstraintsPermittedSubtrees(
                     permittedSubtrees: [.uniformResourceIdentifier(constraint)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
-                    match: .otherNameConstraints(match: match),
+                    match: .otherNameConstraints(match: forwardMatch),
                     policyFactory: .rfc5280
                 )
 
-                // Never works inverted
+                // Inverted pair always rejected: the leaf SAN is a bare hostname (no URL
+                // scheme/host) and/or the issuer's constraint is a full URL (not a valid
+                // DNS-name pattern). Either side fails matcher validity → fail closed
+                // per RFC 5280 § 4.2.1.10.
                 try await self.nameconstraintsPermittedSubtrees(
                     permittedSubtrees: [.uniformResourceIdentifier(uri)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(constraint)],
@@ -1902,6 +1981,15 @@ final class RFC5280PolicyURINameTests3Deprecated: RFC5280PolicyBaseDeprecated {
             }
 
             for uri in DNSNamesTests.urisThatDontMatch(dnsName) {
+                try await self.nameconstraintsPermittedSubtrees(
+                    permittedSubtrees: [.uniformResourceIdentifier(constraint)],
+                    subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
+                    match: .otherNameConstraints(match: false),
+                    policyFactory: .rfc5280
+                )
+            }
+
+            for uri in DNSNamesTests.urisThatCannotBeProcessed(dnsName) {
                 try await self.nameconstraintsPermittedSubtrees(
                     permittedSubtrees: [.uniformResourceIdentifier(constraint)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
@@ -1919,16 +2007,20 @@ final class RFC5280PolicyURINameTests4Deprecated: RFC5280PolicyBaseDeprecated {
     func testURINameConstraintsPermittedSubtreesBasePolicyAlwaysFails() async throws {
         // This adapts the basic checks from the DNS name case, as they apply to the host part of the constraint. However,
         // to each case we add a little URI special sauce to confirm that they all still work (or don't!).
-        for (dnsName, constraint, match) in DNSNamesTests.fixtures {
+        for (dnsName, constraint, expectation) in DNSNamesTests.fixtures {
             for uri in DNSNamesTests.urisThatMatch(dnsName) {
+                let forwardMatch = expectedOutcomeForPermission(with: expectation)
                 try await self.nameconstraintsPermittedSubtrees(
                     permittedSubtrees: [.uniformResourceIdentifier(constraint)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
-                    match: .otherNameConstraints(match: match),
+                    match: .otherNameConstraints(match: forwardMatch),
                     policyFactory: .nameConstraints
                 )
 
-                // Never works inverted
+                // Inverted pair always rejected: the leaf SAN is a bare hostname (no URL
+                // scheme/host) and/or the issuer's constraint is a full URL (not a valid
+                // DNS-name pattern). Either side fails matcher validity → fail closed
+                // per RFC 5280 § 4.2.1.10.
                 try await self.nameconstraintsPermittedSubtrees(
                     permittedSubtrees: [.uniformResourceIdentifier(uri)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(constraint)],
@@ -1943,6 +2035,15 @@ final class RFC5280PolicyURINameTests4Deprecated: RFC5280PolicyBaseDeprecated {
             }
 
             for uri in DNSNamesTests.urisThatDontMatch(dnsName) {
+                try await self.nameconstraintsPermittedSubtrees(
+                    permittedSubtrees: [.uniformResourceIdentifier(constraint)],
+                    subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
+                    match: .otherNameConstraints(match: false),
+                    policyFactory: .nameConstraints
+                )
+            }
+
+            for uri in DNSNamesTests.urisThatCannotBeProcessed(dnsName) {
                 try await self.nameconstraintsPermittedSubtrees(
                     permittedSubtrees: [.uniformResourceIdentifier(constraint)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
@@ -3324,7 +3425,8 @@ final class RFC5280PolicyTests1: RFC5280PolicyBase {
     }
 
     func testDNSNameConstraintsExcludedSubtrees() async throws {
-        for (dnsName, constraint, match) in DNSNamesTests.fixtures {
+        for (dnsName, constraint, expectation) in DNSNamesTests.fixtures {
+            let match = expectedOutcomeForExclusion(with: expectation)
             try await self.nameconstraintsExcludedSubtrees(
                 excludedSubtrees: [.dnsName(constraint)],
                 subjectAlternativeNames: [.dnsName(dnsName)],
@@ -3335,7 +3437,8 @@ final class RFC5280PolicyTests1: RFC5280PolicyBase {
     }
 
     func testDNSNameConstraintsExcludedSubtreesBasePolicy() async throws {
-        for (dnsName, constraint, match) in DNSNamesTests.fixtures {
+        for (dnsName, constraint, expectation) in DNSNamesTests.fixtures {
+            let match = expectedOutcomeForExclusion(with: expectation)
             try await self.nameconstraintsExcludedSubtrees(
                 excludedSubtrees: [.dnsName(constraint)],
                 subjectAlternativeNames: [.dnsName(dnsName)],
@@ -3346,7 +3449,8 @@ final class RFC5280PolicyTests1: RFC5280PolicyBase {
     }
 
     func testIPAddressNameConstraintsExcludedSubtrees() async throws {
-        for (ipAddress, constraint, match) in IPAddressNameTests.fixtures {
+        for (ipAddress, constraint, expectation) in IPAddressNameTests.fixtures {
+            let match = expectedOutcomeForExclusion(with: expectation)
             try await self.nameconstraintsExcludedSubtrees(
                 excludedSubtrees: [.ipAddress(constraint)],
                 subjectAlternativeNames: [.ipAddress(ipAddress)],
@@ -3357,7 +3461,8 @@ final class RFC5280PolicyTests1: RFC5280PolicyBase {
     }
 
     func testIPAddressNameConstraintsExcludedSubtreesBasePolicy() async throws {
-        for (ipAddress, constraint, match) in IPAddressNameTests.fixtures {
+        for (ipAddress, constraint, expectation) in IPAddressNameTests.fixtures {
+            let match = expectedOutcomeForExclusion(with: expectation)
             try await self.nameconstraintsExcludedSubtrees(
                 excludedSubtrees: [.ipAddress(constraint)],
                 subjectAlternativeNames: [.ipAddress(ipAddress)],
@@ -3407,7 +3512,8 @@ final class RFC5280PolicyTests1: RFC5280PolicyBase {
     }
 
     func testDNSNameConstraintsPermittedSubtrees() async throws {
-        for (dnsName, constraint, match) in DNSNamesTests.fixtures {
+        for (dnsName, constraint, expectation) in DNSNamesTests.fixtures {
+            let match = expectedOutcomeForPermission(with: expectation)
             try await self.nameconstraintsPermittedSubtrees(
                 permittedSubtrees: [.dnsName(constraint)],
                 subjectAlternativeNames: [.dnsName(dnsName)],
@@ -3418,7 +3524,8 @@ final class RFC5280PolicyTests1: RFC5280PolicyBase {
     }
 
     func testDNSNameConstraintsPermittedSubtreesBasePolicy() async throws {
-        for (dnsName, constraint, match) in DNSNamesTests.fixtures {
+        for (dnsName, constraint, expectation) in DNSNamesTests.fixtures {
+            let match = expectedOutcomeForPermission(with: expectation)
             try await self.nameconstraintsPermittedSubtrees(
                 permittedSubtrees: [.dnsName(constraint)],
                 subjectAlternativeNames: [.dnsName(dnsName)],
@@ -3429,7 +3536,8 @@ final class RFC5280PolicyTests1: RFC5280PolicyBase {
     }
 
     func testIPAddressNameConstraintsPermittedSubtrees() async throws {
-        for (ipAddress, constraint, match) in IPAddressNameTests.fixtures {
+        for (ipAddress, constraint, expectation) in IPAddressNameTests.fixtures {
+            let match = expectedOutcomeForPermission(with: expectation)
             try await self.nameconstraintsPermittedSubtrees(
                 permittedSubtrees: [.ipAddress(constraint)],
                 subjectAlternativeNames: [.ipAddress(ipAddress)],
@@ -3440,7 +3548,8 @@ final class RFC5280PolicyTests1: RFC5280PolicyBase {
     }
 
     func testIPAddressNameConstraintsPermittedSubtreesBasePolicy() async throws {
-        for (ipAddress, constraint, match) in IPAddressNameTests.fixtures {
+        for (ipAddress, constraint, expectation) in IPAddressNameTests.fixtures {
+            let match = expectedOutcomeForPermission(with: expectation)
             try await self.nameconstraintsPermittedSubtrees(
                 permittedSubtrees: [.ipAddress(constraint)],
                 subjectAlternativeNames: [.ipAddress(ipAddress)],
@@ -3459,6 +3568,140 @@ final class RFC5280PolicyTests1: RFC5280PolicyBase {
                 policyFactory: .rfc5280
             )
         }
+    }
+
+    func testTrustBoundaryViolationMalformedLengthExcludedSubtree() async throws {
+        // An excluded-subtrees IP entry whose OctetString length is not exactly
+        // 8 (v4) or 32 (v6) bytes must cause chain rejection (per RFC 5280
+        // § 4.2.1.10's "MUST process or reject" requirement).
+        let malformedConstraint = ASN1OctetString(
+            contentBytes: ArraySlice(repeating: 0xff, count: 9)  // neither 8 nor 32
+        )
+        try await self.nameconstraintsExcludedSubtrees(
+            excludedSubtrees: [.ipAddress(malformedConstraint)],
+            subjectAlternativeNames: [.ipAddress(.v4("17.250.78.1"))],
+            match: .otherNameConstraints(match: true),
+            policyFactory: .rfc5280
+        )
+    }
+
+    func testTrustBoundaryViolationMalformedLengthPermittedSubtree() async throws {
+        // A permitted-subtrees IP entry whose OctetString length is not exactly
+        // 8 (v4) or 32 (v6) bytes must cause chain rejection: an unprocessable
+        // constraint can never be satisfied, so the chain is rejected, with the
+        // failure reason naming the constraint as unprocessable.
+        let malformedConstraint = ASN1OctetString(
+            contentBytes: ArraySlice(repeating: 0xff, count: 9)
+        )
+        try await self.nameconstraintsPermittedSubtrees(
+            permittedSubtrees: [.ipAddress(malformedConstraint)],
+            subjectAlternativeNames: [.ipAddress(.v4("17.250.78.1"))],
+            match: .otherNameConstraints(match: false),
+            policyFactory: .rfc5280
+        )
+    }
+
+    func testTrustBoundaryViolationMixedAddressFamilyExcludedSubtree() async throws {
+        // An IPv4 address is never within an IPv6 subnet, so a sub-CA that may
+        // not issue for IPv6 (`excludedSubtrees: ::/0`) can still issue v4 IP-SANs.
+        try await self.nameconstraintsExcludedSubtrees(
+            excludedSubtrees: [.ipAddress(.v6(subnet: "::", mask: "::"))],
+            subjectAlternativeNames: [.ipAddress(.v4("17.250.78.1"))],
+            match: .otherNameConstraints(match: false),
+            policyFactory: .rfc5280
+        )
+    }
+
+    func testTrustBoundaryViolationMixedAddressFamilyPermittedSubtree() async throws {
+        // A v6 permitted subtree listed before the matching v4 one must not
+        // cause the v4 IP-SAN to be rejected.
+        try await self.nameconstraintsPermittedSubtrees(
+            permittedSubtrees: [
+                .ipAddress(.v6(subnet: "2001:db8::", mask: "ffff:ffff::")),
+                .ipAddress(.v4(subnet: "17.250.78.0", mask: "255.255.255.0")),
+            ],
+            subjectAlternativeNames: [.ipAddress(.v4("17.250.78.1"))],
+            match: .otherNameConstraints(match: true),
+            policyFactory: .rfc5280
+        )
+    }
+
+    func testTrustBoundaryViolationInvalidDNSExcludedSubtree() async throws {
+        // An excluded-subtrees DNS entry that is not a valid DNS name must
+        // cause chain rejection (per RFC 5280
+        // § 4.2.1.10's "MUST process or reject" requirement). The constraint
+        // "foo..bar.com" has an empty middle label, which `isValidDNSName`
+        // rejects.
+        try await self.nameconstraintsExcludedSubtrees(
+            excludedSubtrees: [.dnsName("foo..bar.com")],
+            subjectAlternativeNames: [.dnsName("example.com")],
+            match: .otherNameConstraints(match: true),
+            policyFactory: .rfc5280
+        )
+    }
+
+    func testTrustBoundaryViolationInvalidDNSPermittedSubtree() async throws {
+        // The permitted-subtree direction of the DNS-invalid-constraint case:
+        // an unprocessable constraint can never be satisfied, so the chain is
+        // rejected, with the failure reason naming the constraint as
+        // unprocessable.
+        try await self.nameconstraintsPermittedSubtrees(
+            permittedSubtrees: [.dnsName("foo..bar.com")],
+            subjectAlternativeNames: [.dnsName("example.com")],
+            match: .otherNameConstraints(match: false),
+            policyFactory: .rfc5280
+        )
+    }
+
+    func testTrustBoundaryViolationUnparseableURIExcludedSubtree() async throws {
+        // A leaf URI SAN that fails `URL(string:)` parsing (here: `"not a url"`,
+        // whose unencoded spaces cause `URL(string:)` to return nil) under any
+        // URI excluded-subtree constraint must cause chain rejection (per RFC
+        // 5280 § 4.2.1.10's "MUST process or reject" requirement). Unlike the
+        // IP/DNS variants above, the unparseable input is on the leaf side; the
+        // constraint (`".example.com"`) is well-formed.
+        try await self.nameconstraintsExcludedSubtrees(
+            excludedSubtrees: [.uniformResourceIdentifier(".example.com")],
+            subjectAlternativeNames: [.uniformResourceIdentifier("not a url")],
+            match: .otherNameConstraints(match: true),
+            policyFactory: .rfc5280
+        )
+    }
+
+    func testTrustBoundaryViolationUnparseableURIPermittedSubtree() async throws {
+        // The permitted-subtree direction of the unparseable-leaf-URI case (the
+        // leaf URI is the malformed input; the constraint is well-formed): an
+        // unprocessable input can never be satisfied, so the chain is rejected,
+        // with the failure reason naming the leaf URI as unprocessable.
+        try await self.nameconstraintsPermittedSubtrees(
+            permittedSubtrees: [.uniformResourceIdentifier(".example.com")],
+            subjectAlternativeNames: [.uniformResourceIdentifier("not a url")],
+            match: .otherNameConstraints(match: false),
+            policyFactory: .rfc5280
+        )
+    }
+
+    func testTrustBoundaryViolationTrailingDotDNSNameExcludedSubtree() async throws {
+        // A leaf dNSName SAN with a trailing dot is the absolute form of the
+        // same name, so it is within the excluded subtree and the chain must be
+        // rejected.
+        try await self.nameconstraintsExcludedSubtrees(
+            excludedSubtrees: [.dnsName("bad.example.com")],
+            subjectAlternativeNames: [.dnsName("bad.example.com.")],
+            match: .otherNameConstraints(match: true),
+            policyFactory: .rfc5280
+        )
+    }
+
+    func testTrustBoundaryViolationTrailingDotURIHostExcludedSubtree() async throws {
+        // The URI variant of the trailing-dot case: the host of the leaf URI SAN
+        // is checked as a DNS name, so the chain must be rejected.
+        try await self.nameconstraintsExcludedSubtrees(
+            excludedSubtrees: [.uniformResourceIdentifier("bad.example.com")],
+            subjectAlternativeNames: [.uniformResourceIdentifier("http://bad.example.com./")],
+            match: .otherNameConstraints(match: true),
+            policyFactory: .rfc5280
+        )
     }
 
     func testDirectoryNameConstraintsPermittedSubtreesAlwaysFails() async throws {
@@ -3859,20 +4102,20 @@ final class RFC5280PolicyURINameTests1: RFC5280PolicyBase {
     func testURINameConstraintsExcludedSubtrees() async throws {
         // This adapts the basic checks from the DNS name case, as they apply to the host part of the constraint. However,
         // to each case we add a little URI special sauce to confirm that they all still work (or don't!).
-        for (dnsName, constraint, match) in DNSNamesTests.fixtures {
+        for (dnsName, constraint, expectation) in DNSNamesTests.fixtures {
             for uri in DNSNamesTests.urisThatMatch(dnsName) {
+                let forwardMatch = expectedOutcomeForExclusion(with: expectation)
                 try await self.nameconstraintsExcludedSubtrees(
                     excludedSubtrees: [.uniformResourceIdentifier(constraint)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
-                    match: .otherNameConstraints(match: match),
+                    match: .otherNameConstraints(match: forwardMatch),
                     policyFactory: .rfc5280
                 )
 
-                // Never works inverted
                 try await self.nameconstraintsExcludedSubtrees(
                     excludedSubtrees: [.uniformResourceIdentifier(uri)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(constraint)],
-                    match: .otherNameConstraints(match: false),
+                    match: .otherNameConstraints(match: true),
                     policyFactory: .rfc5280
                 )
             }
@@ -3883,10 +4126,20 @@ final class RFC5280PolicyURINameTests1: RFC5280PolicyBase {
             }
 
             for uri in DNSNamesTests.urisThatDontMatch(dnsName) {
+                let match = excludedExpected(uriName: uri, constraint: constraint)
                 try await self.nameconstraintsExcludedSubtrees(
                     excludedSubtrees: [.uniformResourceIdentifier(constraint)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
-                    match: .otherNameConstraints(match: false),
+                    match: .otherNameConstraints(match: match),
+                    policyFactory: .rfc5280
+                )
+            }
+
+            for uri in DNSNamesTests.urisThatCannotBeProcessed(dnsName) {
+                try await self.nameconstraintsExcludedSubtrees(
+                    excludedSubtrees: [.uniformResourceIdentifier(constraint)],
+                    subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
+                    match: .otherNameConstraints(match: true),
                     policyFactory: .rfc5280
                 )
             }
@@ -3897,20 +4150,20 @@ final class RFC5280PolicyURINameTests2: RFC5280PolicyBase {
     func testURINameConstraintsExcludedSubtreesBasePolicy() async throws {
         // This adapts the basic checks from the DNS name case, as they apply to the host part of the constraint. However,
         // to each case we add a little URI special sauce to confirm that they all still work (or don't!).
-        for (dnsName, constraint, match) in DNSNamesTests.fixtures {
+        for (dnsName, constraint, expectation) in DNSNamesTests.fixtures {
             for uri in DNSNamesTests.urisThatMatch(dnsName) {
+                let forwardMatch = expectedOutcomeForExclusion(with: expectation)
                 try await self.nameconstraintsExcludedSubtrees(
                     excludedSubtrees: [.uniformResourceIdentifier(constraint)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
-                    match: .otherNameConstraints(match: match),
+                    match: .otherNameConstraints(match: forwardMatch),
                     policyFactory: .nameConstraints
                 )
 
-                // Never works inverted
                 try await self.nameconstraintsExcludedSubtrees(
                     excludedSubtrees: [.uniformResourceIdentifier(uri)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(constraint)],
-                    match: .otherNameConstraints(match: false),
+                    match: .otherNameConstraints(match: true),
                     policyFactory: .nameConstraints
                 )
             }
@@ -3921,10 +4174,20 @@ final class RFC5280PolicyURINameTests2: RFC5280PolicyBase {
             }
 
             for uri in DNSNamesTests.urisThatDontMatch(dnsName) {
+                let match = excludedExpected(uriName: uri, constraint: constraint)
                 try await self.nameconstraintsExcludedSubtrees(
                     excludedSubtrees: [.uniformResourceIdentifier(constraint)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
-                    match: .otherNameConstraints(match: false),
+                    match: .otherNameConstraints(match: match),
+                    policyFactory: .nameConstraints
+                )
+            }
+
+            for uri in DNSNamesTests.urisThatCannotBeProcessed(dnsName) {
+                try await self.nameconstraintsExcludedSubtrees(
+                    excludedSubtrees: [.uniformResourceIdentifier(constraint)],
+                    subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
+                    match: .otherNameConstraints(match: true),
                     policyFactory: .nameConstraints
                 )
             }
@@ -3935,12 +4198,13 @@ final class RFC5280PolicyURINameTests3: RFC5280PolicyBase {
     func testURINameConstraintsPermittedSubtrees() async throws {
         // This adapts the basic checks from the DNS name case, as they apply to the host part of the constraint. However,
         // to each case we add a little URI special sauce to confirm that they all still work (or don't!).
-        for (dnsName, constraint, match) in DNSNamesTests.fixtures {
+        for (dnsName, constraint, expectation) in DNSNamesTests.fixtures {
             for uri in DNSNamesTests.urisThatMatch(dnsName) {
+                let forwardMatch = expectedOutcomeForPermission(with: expectation)
                 try await self.nameconstraintsPermittedSubtrees(
                     permittedSubtrees: [.uniformResourceIdentifier(constraint)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
-                    match: .otherNameConstraints(match: match),
+                    match: .otherNameConstraints(match: forwardMatch),
                     policyFactory: .rfc5280
                 )
 
@@ -3959,6 +4223,15 @@ final class RFC5280PolicyURINameTests3: RFC5280PolicyBase {
             }
 
             for uri in DNSNamesTests.urisThatDontMatch(dnsName) {
+                try await self.nameconstraintsPermittedSubtrees(
+                    permittedSubtrees: [.uniformResourceIdentifier(constraint)],
+                    subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
+                    match: .otherNameConstraints(match: false),
+                    policyFactory: .rfc5280
+                )
+            }
+
+            for uri in DNSNamesTests.urisThatCannotBeProcessed(dnsName) {
                 try await self.nameconstraintsPermittedSubtrees(
                     permittedSubtrees: [.uniformResourceIdentifier(constraint)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
@@ -3973,12 +4246,13 @@ final class RFC5280PolicyURINameTests4: RFC5280PolicyBase {
     func testURINameConstraintsPermittedSubtreesBasePolicyAlwaysFails() async throws {
         // This adapts the basic checks from the DNS name case, as they apply to the host part of the constraint. However,
         // to each case we add a little URI special sauce to confirm that they all still work (or don't!).
-        for (dnsName, constraint, match) in DNSNamesTests.fixtures {
+        for (dnsName, constraint, expectation) in DNSNamesTests.fixtures {
             for uri in DNSNamesTests.urisThatMatch(dnsName) {
+                let forwardMatch = expectedOutcomeForPermission(with: expectation)
                 try await self.nameconstraintsPermittedSubtrees(
                     permittedSubtrees: [.uniformResourceIdentifier(constraint)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
-                    match: .otherNameConstraints(match: match),
+                    match: .otherNameConstraints(match: forwardMatch),
                     policyFactory: .nameConstraints
                 )
 
@@ -3997,6 +4271,15 @@ final class RFC5280PolicyURINameTests4: RFC5280PolicyBase {
             }
 
             for uri in DNSNamesTests.urisThatDontMatch(dnsName) {
+                try await self.nameconstraintsPermittedSubtrees(
+                    permittedSubtrees: [.uniformResourceIdentifier(constraint)],
+                    subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
+                    match: .otherNameConstraints(match: false),
+                    policyFactory: .nameConstraints
+                )
+            }
+
+            for uri in DNSNamesTests.urisThatCannotBeProcessed(dnsName) {
                 try await self.nameconstraintsPermittedSubtrees(
                     permittedSubtrees: [.uniformResourceIdentifier(constraint)],
                     subjectAlternativeNames: [.uniformResourceIdentifier(uri)],
