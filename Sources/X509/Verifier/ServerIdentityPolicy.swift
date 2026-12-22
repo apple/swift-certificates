@@ -124,8 +124,13 @@ extension ServerIdentityPolicy {
         /// Here we can do that all in one loop.
         @usableFromInline
         init?(lowercaseASCIIBytes string: String) {
-            let utf8View = string.utf8
+            var utf8View = string.utf8[...]
             self.firstPeriodIndex = nil
+
+            // Strip trailing period.
+            if utf8View.last == asciiPeriod {
+                utf8View = utf8View.dropLast()
+            }
 
             var value: [UInt8] = []
             value.reserveCapacity(utf8View.count)
@@ -145,11 +150,6 @@ extension ServerIdentityPolicy {
             }
 
             self.bytes = value[...]
-
-            // Strip trailing period.
-            if self.bytes.last == asciiPeriod {
-                self.bytes = self.bytes.dropLast()
-            }
         }
     }
 

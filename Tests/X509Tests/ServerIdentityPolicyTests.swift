@@ -1161,6 +1161,70 @@ final class ServerIdentityPolicyTests: XCTestCase {
             )
         )
     }
+
+    func testSingleLabelTrailingDotHostnameAgainstWildcardDoesNotCrash() async throws {
+        let roots = CertificateStore([weirdoSANCert])
+        var verifier = Verifier(
+            rootCertificates: roots,
+            policy: {
+                ServerIdentityPolicy(serverHostname: "localhost.", serverIP: nil)
+            }
+        )
+        await XCTAssertInvalidCertificate(
+            await verifier.validate(
+                leaf: weirdoSANCert,
+                intermediates: CertificateStore()
+            )
+        )
+    }
+
+    func testBarePeriodHostnameAgainstWildcardDoesNotCrash() async throws {
+        let roots = CertificateStore([weirdoSANCert])
+        var verifier = Verifier(
+            rootCertificates: roots,
+            policy: {
+                ServerIdentityPolicy(serverHostname: ".", serverIP: nil)
+            }
+        )
+        await XCTAssertInvalidCertificate(
+            await verifier.validate(
+                leaf: weirdoSANCert,
+                intermediates: CertificateStore()
+            )
+        )
+    }
+
+    func testSingleLabelTrailingDotHostnameMatchesSAN() async throws {
+        let roots = CertificateStore([multiSANCert])
+        var verifier = Verifier(
+            rootCertificates: roots,
+            policy: {
+                ServerIdentityPolicy(serverHostname: "localhost.", serverIP: nil)
+            }
+        )
+        await XCTAssertValidCertificate(
+            await verifier.validate(
+                leaf: multiSANCert,
+                intermediates: CertificateStore()
+            )
+        )
+    }
+
+    func testTrailingDotHostnameMatchesWildcard() async throws {
+        let roots = CertificateStore([weirdoSANCert])
+        var verifier = Verifier(
+            rootCertificates: roots,
+            policy: {
+                ServerIdentityPolicy(serverHostname: "this.wildcard.example.com.", serverIP: nil)
+            }
+        )
+        await XCTAssertValidCertificate(
+            await verifier.validate(
+                leaf: weirdoSANCert,
+                intermediates: CertificateStore()
+            )
+        )
+    }
 }
 
 private func XCTAssertValidCertificate(
