@@ -1163,15 +1163,6 @@ final class ServerIdentityPolicyTests: XCTestCase {
     }
 
     func testSingleLabelTrailingDotHostnameAgainstWildcardDoesNotCrash() async throws {
-        // Regression test. A single-label server hostname written with a
-        // trailing period (e.g. "localhost.") left
-        // PreparedServerHostname.firstPeriodIndex pointing at the period that
-        // was then stripped, so it ended up equal to the buffer's endIndex.
-        // Matching such a hostname against a wildcard SAN sliced the hostname
-        // buffer at `index(after: endIndex)`, which is out of bounds and traps,
-        // crashing the process. The policy must simply fail to match here, not
-        // crash. weirdoSANCert's first SAN ("*.WILDCARD.EXAMPLE.com") is a
-        // wildcard, so this exercises the wildcard-matching path.
         let roots = CertificateStore([weirdoSANCert])
         var verifier = Verifier(
             rootCertificates: roots,
@@ -1180,6 +1171,54 @@ final class ServerIdentityPolicyTests: XCTestCase {
             }
         )
         await XCTAssertInvalidCertificate(
+            await verifier.validate(
+                leaf: weirdoSANCert,
+                intermediates: CertificateStore()
+            )
+        )
+    }
+
+    func testBarePeriodHostnameAgainstWildcardDoesNotCrash() async throws {
+        let roots = CertificateStore([weirdoSANCert])
+        var verifier = Verifier(
+            rootCertificates: roots,
+            policy: {
+                ServerIdentityPolicy(serverHostname: ".", serverIP: nil)
+            }
+        )
+        await XCTAssertInvalidCertificate(
+            await verifier.validate(
+                leaf: weirdoSANCert,
+                intermediates: CertificateStore()
+            )
+        )
+    }
+
+    func testSingleLabelTrailingDotHostnameMatchesSAN() async throws {
+        let roots = CertificateStore([multiSANCert])
+        var verifier = Verifier(
+            rootCertificates: roots,
+            policy: {
+                ServerIdentityPolicy(serverHostname: "localhost.", serverIP: nil)
+            }
+        )
+        await XCTAssertValidCertificate(
+            await verifier.validate(
+                leaf: multiSANCert,
+                intermediates: CertificateStore()
+            )
+        )
+    }
+
+    func testTrailingDotHostnameMatchesWildcard() async throws {
+        let roots = CertificateStore([weirdoSANCert])
+        var verifier = Verifier(
+            rootCertificates: roots,
+            policy: {
+                ServerIdentityPolicy(serverHostname: "this.wildcard.example.com.", serverIP: nil)
+            }
+        )
+        await XCTAssertValidCertificate(
             await verifier.validate(
                 leaf: weirdoSANCert,
                 intermediates: CertificateStore()
