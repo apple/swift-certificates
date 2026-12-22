@@ -123,11 +123,19 @@ final class OCSPTests: XCTestCase {
         try self.assertRoundTrips(certID)
     }
 
-    func testCertIDNormalizesSHA512HashAlgorithm() throws {
-        // The SHA-512 branch used to match `.sha1UsingNil`, which the SHA-1 case
-        // above it already handles. Both explicit-null and bare SHA-512 must
-        // normalize to the same value.
-        for hashAlgorithm in [AlgorithmIdentifier.sha512, .sha512UsingNil] {
+    func testCertIDNormalizesHashAlgorithm() throws {
+        let cases: [(AlgorithmIdentifier, AlgorithmIdentifier)] = [
+            (.sha1, .sha1UsingNil),
+            (.sha1UsingNil, .sha1UsingNil),
+            (.sha256, .sha256UsingNil),
+            (.sha256UsingNil, .sha256UsingNil),
+            (.sha384, .sha384UsingNil),
+            (.sha384UsingNil, .sha384UsingNil),
+            (.sha512, .sha512UsingNil),
+            (.sha512UsingNil, .sha512UsingNil),
+        ]
+
+        for (hashAlgorithm, expected) in cases {
             let certID = OCSPCertID(
                 hashAlgorithm: hashAlgorithm,
                 issuerNameHash: ASN1OctetString(contentBytes: [1, 2, 3, 4]),
@@ -138,7 +146,7 @@ final class OCSPTests: XCTestCase {
             var serializer = DER.Serializer()
             try serializer.serialize(certID)
             let parsed = try OCSPCertID(derEncoded: serializer.serializedBytes)
-            XCTAssertEqual(parsed.hashAlgorithm, .sha512UsingNil, "hash algorithm \(hashAlgorithm)")
+            XCTAssertEqual(parsed.hashAlgorithm, expected, "hash algorithm \(hashAlgorithm)")
         }
     }
 
