@@ -924,6 +924,45 @@ final class CertificatePrivateKeyDEREncodedTests: XCTestCase {
         XCTAssertEqual(parsedKey.backing, .ed25519(key))
     }
 
+    func testAttributesAreImplicitlyTagged() throws {
+        // RFC 5208 declares `attributes [0] IMPLICIT Attributes OPTIONAL`, a SET OF carrying tag [0]
+        // directly, so it may hold any number of attributes.
+        let key = Curve25519.Signing.PrivateKey()
+        guard case .constructed(let fields) = try DER.parse(key.derRepresentation as [UInt8]).content else {
+            XCTFail("PKCS#8 is not a SEQUENCE")
+            return
+        }
+        func pkcs8(appending trailingNodes: [UInt8]) -> [UInt8] {
+            var coder = DER.Serializer()
+            coder.appendConstructedNode(identifier: .sequence) { coder in
+                for field in fields {
+                    coder.serializeRawBytes(field.encodedBytes)
+                }
+                coder.serializeRawBytes(trailingNodes[...])
+            }
+            return coder.serializedBytes
+        }
+        // commonName "ab", standing in for any attribute.
+        let attribute: [UInt8] = [0x30, 0x0B, 0x06, 0x03, 0x55, 0x04, 0x03, 0x31, 0x04, 0x0C, 0x02, 0x61, 0x62]
+        let oneAttribute = [0xA0, 0x0D] + attribute
+
+        for attributes in [[0xA0, 0x00], oneAttribute, [0xA0, 0x1A] + attribute + attribute] {
+            let parsedKey = try Certificate.PrivateKey(derBytes: pkcs8(appending: attributes))
+            XCTAssertEqual(parsedKey.backing, .ed25519(key), "attributes \(attributes)")
+        }
+
+        let invalidTrailingNodes: [(String, [UInt8])] = [
+            ("primitive [0]", [0x80, 0x01, 0x00]),
+            ("[0] EXPLICIT Attributes", [0xA0, 0x0F, 0x31, 0x0D] + attribute),
+            ("non-attribute child", [0xA0, 0x03, 0x02, 0x01, 0x00]),
+            ("unexpected trailing [1]", oneAttribute + [0x81, 0x01, 0x00]),
+            ("duplicate [0]", oneAttribute + oneAttribute),
+        ]
+        for (description, trailingNodes) in invalidTrailingNodes {
+            XCTAssertThrowsError(try Certificate.PrivateKey(derBytes: pkcs8(appending: trailingNodes)), description)
+        }
+    }
+
     func testRSA() throws {
         // Unlike other algorithms, RSA's bytes representation is not in PKCS#8 format, so we have
         // to bridge it by first serialising the key as a PKCS#8 PEM document, and then getting
