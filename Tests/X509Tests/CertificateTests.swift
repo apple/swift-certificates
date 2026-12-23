@@ -382,6 +382,22 @@ final class CertificateTests: XCTestCase {
             Certificate.SerialNumber(generator: &rngWithTrailingZero).bytes,
             [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 0]
         )
+
+        var rngWithTopBitSet = StaticNumberGenerator(numbers: [
+            255, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+        ])
+        XCTAssertEqual(
+            Certificate.SerialNumber(generator: &rngWithTopBitSet).bytes,
+            [127, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]
+        )
+    }
+
+    func testRandomSerialNumbersAreEncodedInAtMostTwentyOctets() throws {
+        for _ in 0..<100 {
+            let encoded = try DER.Serializer.serialized(element: Certificate.SerialNumber().bytes)
+            // The tag and the length take one octet each.
+            XCTAssertLessThanOrEqual(encoded.count, 22)
+        }
     }
 
     func testRoundTrippingKeys() throws {
