@@ -871,25 +871,34 @@ final class CertificatePrivateKeyDEREncodedTests: XCTestCase {
             XCTFail("PKCS#8 is not a SEQUENCE")
             return
         }
-        // commonName "ab", standing in for any attribute.
-        let attribute: [UInt8] = [0x30, 0x0B, 0x06, 0x03, 0x55, 0x04, 0x03, 0x31, 0x04, 0x0C, 0x02, 0x61, 0x62]
-
-        for attributes in [[], [attribute], [attribute, attribute]] {
+        func pkcs8(appending trailingNodes: [UInt8]) -> [UInt8] {
             var coder = DER.Serializer()
-            try coder.appendConstructedNode(identifier: .sequence) { coder in
+            coder.appendConstructedNode(identifier: .sequence) { coder in
                 for field in fields {
                     coder.serializeRawBytes(field.encodedBytes)
                 }
-                try coder.appendConstructedNode(identifier: .init(tagWithNumber: 0, tagClass: .contextSpecific)) {
-                    coder in
-                    for attribute in attributes {
-                        coder.serializeRawBytes(attribute[...])
-                    }
-                }
+                coder.serializeRawBytes(trailingNodes[...])
             }
-            let parsedKey = try Certificate.PrivateKey(derBytes: coder.serializedBytes)
+            return coder.serializedBytes
+        }
+        // commonName "ab", standing in for any attribute.
+        let attribute: [UInt8] = [0x30, 0x0B, 0x06, 0x03, 0x55, 0x04, 0x03, 0x31, 0x04, 0x0C, 0x02, 0x61, 0x62]
+        let oneAttribute = [0xA0, 0x0D] + attribute
 
-            XCTAssertEqual(parsedKey.backing, .ed25519(key), "\(attributes.count) attributes")
+        for attributes in [[0xA0, 0x00], oneAttribute, [0xA0, 0x1A] + attribute + attribute] {
+            let parsedKey = try Certificate.PrivateKey(derBytes: pkcs8(appending: attributes))
+            XCTAssertEqual(parsedKey.backing, .ed25519(key), "attributes \(attributes)")
+        }
+
+        let invalidTrailingNodes: [(String, [UInt8])] = [
+            ("primitive [0]", [0x80, 0x01, 0x00]),
+            ("[0] EXPLICIT Attributes", [0xA0, 0x0F, 0x31, 0x0D] + attribute),
+            ("non-attribute child", [0xA0, 0x03, 0x02, 0x01, 0x00]),
+            ("unexpected trailing [1]", oneAttribute + [0x81, 0x01, 0x00]),
+            ("duplicate [0]", oneAttribute + oneAttribute),
+        ]
+        for (description, trailingNodes) in invalidTrailingNodes {
+            XCTAssertThrowsError(try Certificate.PrivateKey(derBytes: pkcs8(appending: trailingNodes)), description)
         }
     }
 

@@ -72,9 +72,7 @@ struct PKCS8PrivateKey: DERImplicitlyTaggable, Sendable {
 
             // We ignore the attributes, an implicitly tagged SET OF.
             _ = try DER.optionalImplicitlyTagged(&nodes, tagNumber: 0, tagClass: .contextSpecific) { node in
-                guard case .constructed = node.content else {
-                    throw ASN1Error.invalidASN1Object(reason: "PKCS#8 attributes must be constructed")
-                }
+                _ = try DER.set(of: CMSAttribute.self, identifier: node.identifier, rootNode: node)
             }
 
             return .init(algorithm: algorithm, privateKey: privateKeyBytes)
