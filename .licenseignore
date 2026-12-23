@@ -32,7 +32,6 @@ Dockerfile
 **/Dockerfile
 Snippets/*
 dev/git.commit.template
-dev/update-benchmark-thresholds
 *.crt
 **/*.crt
 *.pem
