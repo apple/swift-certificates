@@ -28,12 +28,15 @@ extension Certificate {
     /// This type is an opaque wrapper around the various public key types
     /// provided by `swift-crypto`. Construct this key from
     /// one of those types, or decode it from the network.
+    ///
+    /// A key decoded as part of a ``Certificate`` may use an algorithm this library does not support. Such a key
+    /// is kept as encoded: converting it to a `swift-crypto` key returns `nil`, and it validates no signature.
     public struct PublicKey {
         @usableFromInline
         var backing: BackingPublicKey
 
         @inlinable
-        internal init(spki: SubjectPublicKeyInfo) throws {
+        internal init(spki: SubjectPublicKeyInfo, allowingUnsupportedAlgorithm: Bool = false) throws {
             switch spki.algorithmIdentifier {
             case .p256PublicKey:
                 let key = try P256.Signing.PublicKey(x963Representation: spki.key.bytes)
@@ -61,7 +64,10 @@ extension Certificate {
                 let key = try MLDSAAlgorithm.mldsa87.publicKey(rawRepresentation: spki.key.bytes)
                 self.backing = .mldsa(key)
             default:
-                throw CertificateError.unsupportedPublicKeyAlgorithm(reason: "\(spki.algorithmIdentifier)")
+                guard allowingUnsupportedAlgorithm else {
+                    throw CertificateError.unsupportedPublicKeyAlgorithm(reason: "\(spki.algorithmIdentifier)")
+                }
+                self.backing = .unsupported(spki)
             }
         }
 
@@ -178,6 +184,8 @@ extension Certificate.PublicKey {
             return ed25519.isValidSignature(signature, for: bytes, signatureAlgorithm: signatureAlgorithm)
         case .mldsa(let mldsa):
             return mldsa.isValidSignature(signature, for: bytes, signatureAlgorithm: signatureAlgorithm)
+        case .unsupported:
+            return false
         }
     }
 
@@ -211,6 +219,8 @@ extension Certificate.PublicKey {
             return ed25519.isValidSignature(signature, for: bytes, signatureAlgorithm: signatureAlgorithm)
         case .mldsa(let mldsa):
             return mldsa.isValidSignature(signature, for: bytes, signatureAlgorithm: signatureAlgorithm)
+        case .unsupported:
+            return false
         }
     }
 }
@@ -237,6 +247,8 @@ extension Certificate.PublicKey: CustomStringConvertible {
             return "Ed25519.PublicKey"
         case .mldsa(let mldsa):
             return "\(mldsa.mldsaAlgorithm.keyTypeName).PublicKey"
+        case .unsupported(let spki):
+            return "UnsupportedPublicKey(\(spki.algorithmIdentifier))"
         }
     }
 }
@@ -251,6 +263,7 @@ extension Certificate.PublicKey {
         case rsa(CryptoExtras._RSA.Signing.PublicKey)
         case ed25519(Curve25519.Signing.PublicKey)
         case mldsa(any MLDSAPublicKeyImplementation)
+        case unsupported(SubjectPublicKeyInfo)
 
         @inlinable
         static func == (lhs: BackingPublicKey, rhs: BackingPublicKey) -> Bool {
@@ -268,6 +281,8 @@ extension Certificate.PublicKey {
             case (.mldsa(let l), .mldsa(let r)):
                 return l.mldsaAlgorithm == r.mldsaAlgorithm
                     && l.rawRepresentation == r.rawRepresentation
+            case (.unsupported(let l), .unsupported(let r)):
+                return l == r
             default:
                 return false
             }
@@ -295,6 +310,9 @@ extension Certificate.PublicKey {
                 hasher.combine(5)
                 hasher.combine(mldsa.mldsaAlgorithm)
                 hasher.combine(mldsa.rawRepresentation)
+            case .unsupported(let spki):
+                hasher.combine(6)
+                hasher.combine(spki)
             }
         }
     }
@@ -326,6 +344,9 @@ extension SubjectPublicKeyInfo {
         case .mldsa(let mldsa):
             algorithmIdentifier = mldsa.mldsaAlgorithm.algorithmIdentifier
             key = .init(bytes: ArraySlice(mldsa.rawRepresentation))
+        case .unsupported(let spki):
+            algorithmIdentifier = spki.algorithmIdentifier
+            key = spki.key
         }
 
         self.algorithmIdentifier = algorithmIdentifier
