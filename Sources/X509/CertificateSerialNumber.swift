@@ -81,8 +81,12 @@ extension Certificate {
         /// - Parameter generator: the generator used to generate random number for the serial number
         @inlinable
         internal init(generator: inout some RandomNumberGenerator) {
+            var bytes = generator.bytes(count: 20)
+            // RFC 5280 allows at most 20 octets. If the top bit is set, the INTEGER is encoded with
+            // a leading zero octet and takes 21.
+            bytes[bytes.startIndex] &= 0x7F
             // drop leading zeros as required by the ASN.1 spec for INTEGERs
-            self.bytes = ArraySlice(normalisingToASN1IntegerForm: generator.bytes(count: 20))
+            self.bytes = ArraySlice(normalisingToASN1IntegerForm: bytes)
         }
     }
 }
