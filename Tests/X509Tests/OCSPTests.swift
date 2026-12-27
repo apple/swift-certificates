@@ -66,6 +66,54 @@ final class OCSPTests: XCTestCase {
         try assertRoundTrips(ocspRequest)
     }
 
+    private static func requestCertID() -> OCSPCertID {
+        OCSPCertID(
+            hashAlgorithm: .sha1UsingNil,
+            issuerNameHash: .init(contentBytes: ArraySlice(repeating: 1, count: 20)),
+            issuerKeyHash: .init(contentBytes: ArraySlice(repeating: 2, count: 20)),
+            serialNumber: .init(bytes: [3, 4, 5, 6])
+        )
+    }
+
+    /// Serializes `request` and returns the child nodes of its encoded `TBSRequest`.
+    private static func encodedTBSRequestNodes(of request: OCSPRequest) throws -> [ASN1Node] {
+        let encoded = try DER.Serializer.serialized(element: request)
+        guard case .constructed(let requestNodes) = try DER.parse(encoded).content,
+            let tbsRequest = Array(requestNodes).first,
+            case .constructed(let tbsRequestNodes) = tbsRequest.content
+        else {
+            throw ASN1Error.invalidASN1Object(reason: "unexpected OCSPRequest structure")
+        }
+        return Array(tbsRequestNodes)
+    }
+
+    func testRequestWithoutNonceOmitsRequestExtensions() throws {
+        let request = try OCSPRequest(certID: Self.requestCertID(), nonce: nil)
+
+        // Extensions is SEQUENCE SIZE (1..MAX), so an empty `requestExtensions [2]` is invalid
+        // and the field has to be left out. Only the requestList should be present.
+        let tbsRequestNodes = try Self.encodedTBSRequestNodes(of: request)
+        XCTAssertEqual(tbsRequestNodes.map(\.identifier), [.sequence])
+
+        let parsed = try OCSPRequest(derEncoded: DER.Serializer.serialized(element: request))
+        XCTAssertNil(parsed.tbsRequest.requestExtensions)
+    }
+
+    func testRequestWithNonceIncludesRequestExtensions() throws {
+        let nonce = OCSPNonce()
+        let request = try OCSPRequest(certID: Self.requestCertID(), nonce: nonce)
+
+        let tbsRequestNodes = try Self.encodedTBSRequestNodes(of: request)
+        XCTAssertEqual(
+            tbsRequestNodes.map(\.identifier),
+            [.sequence, ASN1Identifier(tagWithNumber: 2, tagClass: .contextSpecific)]
+        )
+
+        let parsed = try OCSPRequest(derEncoded: DER.Serializer.serialized(element: request))
+        XCTAssertEqual(parsed.tbsRequest.requestExtensions?.count, 1)
+        XCTAssertEqual(try parsed.tbsRequest.requestExtensions?.ocspNonce, nonce)
+    }
+
     func testResponderIDByNameRoundTrips() throws {
         let id = ResponderID.byName(
             try DistinguishedName {

@@ -624,11 +624,11 @@ extension OCSPRequest {
                 requestList: [
                     OCSPSingleRequest(certID: certID)
                 ],
-                requestExtensions: try .init(builder: {
-                    if let nonce {
-                        nonce
-                    }
-                })
+                // Extensions is SEQUENCE SIZE (1..MAX), so without a nonce the field is left out
+                // rather than encoded as an empty sequence.
+                requestExtensions: try nonce.map { nonce in
+                    try Certificate.Extensions { nonce }
+                }
             )
         )
     }
