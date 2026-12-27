@@ -85,7 +85,9 @@ extension ASN1ObjectIdentifier {
 
 @available(macOS 10.15, iOS 13, watchOS 6, tvOS 13, macCatalyst 13, visionOS 1.0, *)
 struct OCSPResponderSigningPolicy: VerifierPolicy {
-    let verifyingCriticalExtensions: [ASN1ObjectIdentifier] = []
+    let verifyingCriticalExtensions: [ASN1ObjectIdentifier] = [
+        .X509ExtensionID.extendedKeyUsage
+    ]
 
     /// direct issuer of the certificate for which we check the OCSP status for
     var issuer: Certificate

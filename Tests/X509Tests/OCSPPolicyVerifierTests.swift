@@ -512,6 +512,84 @@ final class OCSPVerifierPolicyTests: XCTestCase {
         )
     }
 
+    func testDelegatedResponderWithCriticalExtendedKeyUsage() async throws {
+        let now = self.validationTime
+        let responderPrivateKey = P384.Signing.PrivateKey()
+        let responderName = try DistinguishedName {
+            CommonName("Swift OCSP Test Responder")
+        }
+
+        func responderCertificate(usage: ExtendedKeyUsage.Usage) throws -> Certificate {
+            try Certificate(
+                version: .v3,
+                serialNumber: .init(),
+                publicKey: .init(responderPrivateKey.publicKey),
+                notValidBefore: now - .days(365),
+                notValidAfter: now + .days(3650),
+                issuer: Self.intermediate1Name,
+                subject: responderName,
+                signatureAlgorithm: .ecdsaWithSHA384,
+                extensions: .init {
+                    Critical(
+                        try ExtendedKeyUsage([usage])
+                    )
+                },
+                issuerPrivateKey: .init(Self.intermediatePrivateKey)
+            )
+        }
+
+        func requester(certStatus: OCSPCertStatus, responder: Certificate) -> some OCSPRequester {
+            TestRequester.noThrow { request, _ -> OCSPResponse in
+                let nonce = try XCTUnwrap(request.tbsRequest.requestExtensions?.ocspNonce)
+                let singleRequest = try XCTUnwrap(request.tbsRequest.requestList.first)
+                return .successful(
+                    try .signed(
+                        responderID: .byName(responderName),
+                        producedAt: .init(now),
+                        responses: [
+                            OCSPSingleResponse(
+                                certID: singleRequest.certID,
+                                certStatus: certStatus,
+                                thisUpdate: .init(now - .days(1)),
+                                nextUpdate: .init(now + .days(1))
+                            )
+                        ],
+                        privateKey: responderPrivateKey,
+                        certs: [responder]
+                    ) {
+                        nonce
+                    }
+                )
+            }
+        }
+
+        let ocspSigningResponder = try responderCertificate(usage: .ocspSigning)
+        await self.assertChain(
+            soft: .meetsPolicy,
+            hard: .meetsPolicy,
+            chain: Self.chainWithSingleCertWithOCSP,
+            requester: requester(certStatus: .good, responder: ocspSigningResponder)
+        )
+        await self.assertChain(
+            soft: .failsToMeetPolicy,
+            hard: .failsToMeetPolicy,
+            chain: Self.chainWithSingleCertWithOCSP,
+            requester: requester(
+                certStatus: .revoked(.init(revocationTime: .init(now - .days(1)), revocationReason: .unspecified)),
+                responder: ocspSigningResponder
+            )
+        )
+
+        // A critical extended key usage without OCSP signing still isn't an authorized responder.
+        let serverAuthResponder = try responderCertificate(usage: .serverAuth)
+        await self.assertChain(
+            soft: .meetsPolicy,
+            hard: .failsToMeetPolicy,
+            chain: Self.chainWithSingleCertWithOCSP,
+            requester: requester(certStatus: .good, responder: serverAuthResponder)
+        )
+    }
+
     @available(macOS 11.0, iOS 14, tvOS 14, watchOS 7, macCatalyst 14, visionOS 1.0, *)
     func testInvalidResponderCertChain() async {
         let now = self.validationTime
