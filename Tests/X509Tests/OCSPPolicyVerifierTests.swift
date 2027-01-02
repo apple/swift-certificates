@@ -893,6 +893,141 @@ final class OCSPVerifierPolicyTests: XCTestCase {
         )
     }
 
+    private func result(
+        mode: OCSPFailureMode,
+        requestHashAlgorithm: OCSPRequestHashAlgorithm?,
+        certStatus: OCSPCertStatus = .good,
+        expectedHashAlgorithm: AlgorithmIdentifier,
+        respondWith responseHashAlgorithm: OCSPRequestHashAlgorithm? = nil
+    ) async -> PolicyEvaluationResult {
+        let now = self.validationTime
+        let chain = Self.chainWithSingleCertWithOCSP
+        let requester = TestRequester.noThrow { request, _ -> OCSPResponse in
+            let nonce = try XCTUnwrap(request.tbsRequest.requestExtensions?.ocspNonce)
+            var certID = try XCTUnwrap(request.tbsRequest.requestList.first).certID
+            XCTAssertEqual(certID.hashAlgorithm, expectedHashAlgorithm)
+            if let responseHashAlgorithm {
+                certID = try OCSPCertID(hashAlgorithm: responseHashAlgorithm, certificate: chain[0], issuer: chain[1])
+            }
+            return .successful(
+                try .signed(
+                    producedAt: .init(now),
+                    responses: [
+                        OCSPSingleResponse(
+                            certID: certID,
+                            certStatus: certStatus,
+                            thisUpdate: .init(now - .days(1)),
+                            nextUpdate: .init(now + .days(1))
+                        )
+                    ]
+                ) {
+                    nonce
+                }
+            )
+        }
+        var policy =
+            if let requestHashAlgorithm {
+                OCSPVerifierPolicy(
+                    failureMode: mode,
+                    requester: requester,
+                    requestHashAlgorithm: requestHashAlgorithm
+                )
+            } else {
+                OCSPVerifierPolicy(failureMode: mode, requester: requester)
+            }
+        return await policy.chainMeetsPolicyRequirements(chain: UnverifiedCertificateChain(chain))
+    }
+
+    func testRequestHashAlgorithm() async {
+        let cases: [(OCSPRequestHashAlgorithm?, AlgorithmIdentifier)] = [
+            (nil, .sha1UsingNil),
+            (.insecureSHA1, .sha1UsingNil),
+            (.sha256, .sha256UsingNil),
+        ]
+        for (requestHashAlgorithm, expected) in cases {
+            for mode in [OCSPFailureMode.soft, .hard] {
+                let good = await self.result(
+                    mode: mode,
+                    requestHashAlgorithm: requestHashAlgorithm,
+                    expectedHashAlgorithm: expected
+                )
+                guard case .meetsPolicy = good else {
+                    XCTFail("fails to validate \(good)")
+                    continue
+                }
+
+                let revoked = await self.result(
+                    mode: mode,
+                    requestHashAlgorithm: requestHashAlgorithm,
+                    certStatus: .revoked(.init(revocationTime: .init(Date()), revocationReason: .keyCompromise)),
+                    expectedHashAlgorithm: expected
+                )
+                guard case .failsToMeetPolicy = revoked else {
+                    XCTFail("revoked certificate did not fail validation")
+                    continue
+                }
+            }
+        }
+    }
+
+    func testResponseWithDifferentHashAlgorithmThanRequest() async {
+        let hard = await self.result(
+            mode: .hard,
+            requestHashAlgorithm: .sha256,
+            expectedHashAlgorithm: .sha256UsingNil,
+            respondWith: .insecureSHA1
+        )
+        guard case .failsToMeetPolicy = hard else {
+            return XCTFail("chain did not fail validation")
+        }
+
+        let soft = await self.result(
+            mode: .soft,
+            requestHashAlgorithm: .sha256,
+            expectedHashAlgorithm: .sha256UsingNil,
+            respondWith: .insecureSHA1
+        )
+        guard case .meetsPolicy = soft else {
+            return XCTFail("fails to validate \(soft)")
+        }
+    }
+
+    /// The expected hashes are from the requests that `openssl ocsp -sha1` and `openssl ocsp -sha256` create.
+    func testCertIDMatchesOpenSSL() throws {
+        func loadCertificate(_ name: String) throws -> Certificate {
+            let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "der"))
+            return try Certificate(derEncoded: Array(Data(contentsOf: url)))
+        }
+        let leaf = try loadCertificate("www.apple.com")
+        let intermediate = try loadCertificate("www.apple.com.intermediate")
+
+        func assertHashes(
+            _ hashAlgorithm: OCSPRequestHashAlgorithm,
+            issuerName: String,
+            issuerKey: String,
+            line: UInt = #line
+        ) throws {
+            let certID = try OCSPCertID(hashAlgorithm: hashAlgorithm, certificate: leaf, issuer: intermediate)
+            func hex(_ octets: ASN1OctetString) -> String {
+                octets.bytes.map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
+            }
+            XCTAssertEqual(hex(certID.issuerNameHash), issuerName, line: line)
+            XCTAssertEqual(hex(certID.issuerKeyHash), issuerKey, line: line)
+            XCTAssertEqual(certID.serialNumber, leaf.serialNumber, line: line)
+        }
+
+        try assertHashes(
+            .insecureSHA1,
+            issuerName: "cee0c8b7ffef2e788978781cba5199c276c0fefb",
+            issuerKey: "5055ab43a1afa9482b5ac1a2878904e47a0ecada"
+        )
+        try assertHashes(
+            .sha256,
+            issuerName: "84166799847d36b21c01996b358fbb78a598294d2f16f4279bd167b9dc144691",
+            issuerKey: "49453a1206f24a4c49624051d92e3838809fe59a5db1d094702c73c8d97c0d41"
+        )
+    }
+
     func testWWWDotAppleDotComResponder() async throws {
         actor StaticOCSPRequester: OCSPRequester {
             var responses: [OCSPResponse]

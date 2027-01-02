@@ -122,21 +122,37 @@ struct OCSPResponderSigningPolicy: VerifierPolicy {
     }
 }
 
-@available(macOS 10.15, iOS 13, watchOS 6, tvOS 13, macCatalyst 13, visionOS 1.0, *)
-enum OCSPRequestHashAlgorithm {
-    case insecureSha1
-    // we can't yet enable sha256 by default but we want in the future
-    case sha256
+/// The hash algorithm that ``OCSPVerifierPolicy`` uses to identify certificates in OCSP requests.
+///
+/// An OCSP request identifies a certificate by its serial number and the hashes of the name and the public key of its
+/// issuer. These hashes only tell the responder which certificate the request is about. They don't affect the
+/// algorithms that are accepted for the signature of the response.
+public struct OCSPRequestHashAlgorithm: Hashable, Sendable {
+    /// SHA-1, the default. It is the most widely supported algorithm.
+    public static var insecureSHA1: Self { .init(storage: .insecureSHA1) }
+    /// SHA-256. Only use it if all the OCSP responders of the certificates are known to support it.
+    public static var sha256: Self { .init(storage: .sha256) }
 
+    enum Storage: Hashable, Sendable {
+        case insecureSHA1
+        case sha256
+    }
+
+    var storage: Storage
+}
+
+@available(macOS 10.15, iOS 13, watchOS 6, tvOS 13, macCatalyst 13, visionOS 1.0, *)
+extension OCSPRequestHashAlgorithm {
     var oid: ASN1ObjectIdentifier {
-        switch self {
-        case .insecureSha1: return .sha1NoSign
+        switch self.storage {
+        case .insecureSHA1: return .sha1NoSign
         case .sha256: return .sha256NoSign
         }
     }
+
     private func hashed(_ value: ArraySlice<UInt8>) -> ArraySlice<UInt8> {
-        switch self {
-        case .insecureSha1:
+        switch self.storage {
+        case .insecureSHA1:
             var hashAlgorithm = Insecure.SHA1()
             hashAlgorithm.update(data: value)
             return Array(hashAlgorithm.finalize())[...]
@@ -231,11 +247,16 @@ public struct OCSPVerifierPolicy<Requester: OCSPRequester>: VerifierPolicy, Send
 
     private var storage: Storage
 
-    private init(failureMode: OCSPFailureMode, requester: Requester, expiryValidationTime: Date?) {
+    private init(
+        failureMode: OCSPFailureMode,
+        requester: Requester,
+        requestHashAlgorithm: OCSPRequestHashAlgorithm = .insecureSHA1,
+        expiryValidationTime: Date?
+    ) {
         self.storage = .init(
             failureMode: failureMode,
             requester: requester,
-            requestHashAlgorithm: .insecureSha1,
+            requestHashAlgorithm: requestHashAlgorithm,
             maxDuration: 10,
             fixedValidationTime: expiryValidationTime
         )
@@ -277,6 +298,31 @@ public struct OCSPVerifierPolicy<Requester: OCSPRequester>: VerifierPolicy, Send
     /// - Note: Certificate expiry is validated against the *current* time (evaluated at the point of validation)
     public init(failureMode: OCSPFailureMode, requester: Requester) {
         self.init(failureMode: failureMode, requester: requester, expiryValidationTime: nil)
+    }
+
+    /// Creates an instance that uses the given hash algorithm to identify certificates in OCSP requests.
+    ///
+    /// - Parameter failureMode: The mode ``OCSPVerifierPolicy`` should use to determine failure.
+    /// - Parameter requester: A requester instance conforming to ``OCSPRequester``.
+    /// - Parameter requestHashAlgorithm: The hash algorithm used to identify certificates in OCSP requests.
+    ///   ``init(failureMode:requester:)`` uses ``OCSPRequestHashAlgorithm/insecureSHA1``.
+    ///
+    /// - Warning: There is no way to find out which algorithms a responder supports. A request with an algorithm that
+    ///   the responder doesn't support fails. In ``OCSPFailureMode/soft`` failure mode, the certificate then meets the
+    ///   policy, even if it has been revoked.
+    ///
+    /// - Note: Certificate expiry is validated against the *current* time (evaluated at the point of validation)
+    public init(
+        failureMode: OCSPFailureMode,
+        requester: Requester,
+        requestHashAlgorithm: OCSPRequestHashAlgorithm
+    ) {
+        self.init(
+            failureMode: failureMode,
+            requester: requester,
+            requestHashAlgorithm: requestHashAlgorithm,
+            expiryValidationTime: nil
+        )
     }
 
     /// Creates an instance with a **fixed** time to validate certificate expiry against (a predetermined time *either*

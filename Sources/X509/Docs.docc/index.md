@@ -102,6 +102,7 @@ certificate authorities, authenticating peers, and more.
 
 - ``OCSPRequester``
 - ``OCSPFailureMode``
+- ``OCSPRequestHashAlgorithm``
 - ``OCSPRequesterQueryResult``
 
 ### Errors
